@@ -100,6 +100,9 @@ function Invoke-EwWorkbenchJobMonitor {
         $information = $job.Information[$State.InformationReadIndex]
         $State.InformationReadIndex++
         $message = [string]$information.MessageData
+        if ([string]::IsNullOrWhiteSpace($message)) {
+            continue
+        }
         if ($State.ActiveJobKind -like 'Nerdio*' -or $State.ActiveJobKind -eq 'M365') { $message = $message -replace 'https?://\S+', '[URL omitted]' }
         Write-EwWorkbenchLog -State $State -Message $message
     }

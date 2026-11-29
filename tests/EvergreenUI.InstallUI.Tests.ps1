@@ -214,6 +214,49 @@ Describe 'Install architecture review in the Workbench' {
         }
     }
 
+    It 'completes latest-version lookup when background information contains empty messages' {
+        InModuleScope EvergreenUI -Parameters @{ NewRow = $newRow } {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                $row = & $NewRow -Name 'Example'
+                $state.InstallDefinitions.Add($row)
+                $state.ActiveJobId = [guid]::NewGuid()
+                $state.ActiveJobKind = 'InstallVersions'
+                Mock Get-EwJob {
+                    [PSCustomObject]@{
+                        Id = $Id; State = 'Completed'; TerminatingError = $null
+                        Progress = @(); Errors = @()
+                        Information = @(
+                            [System.Management.Automation.InformationRecord]::new($null, 'Evergreen')
+                            [System.Management.Automation.InformationRecord]::new('', 'Evergreen')
+                            [System.Management.Automation.InformationRecord]::new(" `t ", 'Evergreen')
+                            [System.Management.Automation.InformationRecord]::new('Resolving Example artifacts.', 'Evergreen')
+                        )
+                        Output = @([PSCustomObject]@{
+                            DefinitionPath = $row.DefinitionPath; Succeeded = $true; LatestVersion = '2.0'
+                            IsCurrent = $false; VersionsComparable = $true; Error = ''
+                        })
+                    }
+                }
+                Mock Remove-EwJob {}
+
+                Invoke-EwWorkbenchJobMonitor -State $state
+
+                $state.InformationReadIndex | Should -Be 4
+                $row.LatestVersion | Should -Be '2.0'
+                $row.InstallStatus | Should -Be 'Not installed'
+                $state.ActivityLog.Text | Should -Match 'Resolving Example artifacts\.'
+                $state.ActivityLog.Text | Should -Match 'Latest-version lookup completed\.'
+                $state.ActiveJobId | Should -BeNullOrEmpty
+                Should -Invoke Remove-EwJob -Exactly 1
+            }
+            finally {
+                $window.Close()
+            }
+        }
+    }
+
     It 'rejects a latest-version assessment if the Definition changes during resolution' {
         $definitionPath = Join-Path -Path $TestDrive -ChildPath 'Changing\App.json'
         $null = New-Item -Path (Split-Path -Path $definitionPath -Parent) -ItemType Directory -Force

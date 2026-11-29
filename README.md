@@ -70,15 +70,17 @@ commands. A reused worker may still contain modules loaded by earlier jobs.
 App workflows use `Get-EwApp` to list the Evergreen catalog or resolve an application's artifacts. `Get-EwFilterableProperty` describes available filters, and `Save-EwArtifact` downloads a resolved artifact. `Get-EwLibrary` reads a local library inventory; `Update-EwLibrary` refreshes an initialized library.
 
 Definition workflows use `Get-EwDefinition`, `Resolve-EwArtifact`, and
-`Update-EwDefinition`. Stored `Application.Filter` expressions are parsed by
-a constrained evaluator rather than executed as PowerShell; only supported
-Evergreen queries and `Where-Object` predicates resolve. `Test-EwDetection`
+`Update-EwDefinition`. `Application.Name` identifies the Evergreen catalog application.
+Stored `Application.Filter` expressions are ignored for App.json resolution across installation, definition updates, packaging, and Intune workflows.
+`Test-EwDetection`
 evaluates File, Registry, and MSI rules, while `Install-EwPackage` stages and
 runs a local package with `ShouldProcess` support.
 
 `RequirementRule.Architecture` is an explicit OS architecture allowlist shared by local installation and Intune publishing. Use `x86`, `x64`, or `arm64`, a comma-separated combination, or `All`. For example, `x64` excludes ARM64 even when Windows can emulate the app. A missing requirement needs local approval and blocks Intune publishing; invalid values are rejected.
 
-`Application.Architecture` selects the Artifact variant. A specified value must match the resolved Artifact's architecture label; blank or `-` leaves the choice unconstrained. `All` is a literal Artifact label, not a wildcard. Detection reports installed state independently of install eligibility, and file and registry rules use their `Check32BitOn64System` setting to select the relevant view.
+`Application.Architecture` declares the application's installation and running architecture. When Evergreen supplies an architecture label, it is used to select the matching Artifact variant. When Evergreen omits or leaves that metadata blank, Workbench uses the definition's declared application architecture in the resolved Artifact, compatibility checks, and UI. Users must ensure that declaration is correct. Blank or `-` leaves selection unconstrained and does not supply fallback metadata; `All` is a literal Artifact label, not an OS targeting rule. Detection reports installed state independently of install eligibility, and file and registry rules use their `Check32BitOn64System` setting to select the relevant view.
+
+Resolution selects the highest available version matching the Artifact architecture or lacking Evergreen architecture metadata, preferring `Application.Language` when matching language data is available. Filter-based channel and installer-type restrictions no longer apply. Definitions whose `Application.Name` differs from their Evergreen catalog name must be corrected; filter-only `Get-VcList` or custom sources are not supported by App.json resolution. Existing filter-based cache entries and failures from the previous strict architecture check are bypassed automatically. Nerdio Shell App definitions retain their separate `source` and `source.filter` semantics.
 
 ### Intune Win32 app imports
 

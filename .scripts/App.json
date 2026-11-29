@@ -1,6 +1,6 @@
 {
   "Application": {
-    "Name": "ImageCustomise",
+    "Name": "WindowsEnterpriseDefaults",
     "Filter": "Get-EvergreenApp -Name \"WindowsEnterpriseDefaults\" | Where-Object { $_.Type -eq \"intunewin\" } | Select-Object -First 1",
     "Title": "Windows Enterprise Defaults",
     "Language": "en-US",
