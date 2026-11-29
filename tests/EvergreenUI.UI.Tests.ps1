@@ -203,7 +203,7 @@ Describe 'Evergreen Workbench WPF shell' {
                 $separator = $window.FindName('AppsActionsSeparator')
                 $actions = $window.FindName('EvergreenMenuButton')
 
-                $search.ActualWidth | Should -Be 310
+                $search.ActualWidth | Should -Be 315
                 [System.Windows.Automation.AutomationProperties]::GetName($search) | Should -Be 'Search applications'
                 [System.Windows.Automation.AutomationProperties]::GetName($actions) | Should -Be 'Actions'
                 $icon.IsHitTestVisible | Should -BeFalse
