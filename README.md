@@ -211,7 +211,7 @@ definitions and local detection, discarding old latest-version and architecture
 assessments while retaining selections for definition paths still present.
 Reload definitions remains available. If another operation is active, refresh
 waits visibly for it to finish and install actions stay disabled until fresh
-results arrive. Editing the folder still requires Save path to persist it.
+results arrive. Folder paths are saved automatically after editing or choosing a folder.
 
 The Install tab resolves latest versions on request and
 supports confirmed batch installation with per-application results. It shows
@@ -294,8 +294,8 @@ configuration; the client secret is cleared from the form when connecting
 and is never saved.
 
 On the Shell Apps tab, enter or browse to the Shell App definition folder
-above the table and choose Save setup, then choose Load
-and compare. Only valid Evergreen-backed definitions are publishable:
+above the table, then choose Load and compare. The folder is saved automatically.
+Only valid Evergreen-backed definitions are publishable:
 unmatched definitions create Shell Apps, and unambiguous matches with newer
 versions add a version.
 Current apps, duplicate matches and unsupported sources are blocked. The

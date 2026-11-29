@@ -137,7 +137,6 @@ function Get-EwWorkbenchState {
             RetryIntuneSupersedenceButton = $Window.FindName('RetryIntuneSupersedenceButton')
             IntuneDefinitionsPathBox = $Window.FindName('IntuneDefinitionsPathBox')
             BrowseIntuneDefinitionsButton = $Window.FindName('BrowseIntuneDefinitionsButton')
-            SaveIntuneDefinitionsPathButton = $Window.FindName('SaveIntuneDefinitionsPathButton')
             PackageDefinitionsListView = $Window.FindName('PackageDefinitionsListView')
             PackageDefinitionsSearchBox = $Window.FindName('PackageDefinitionsSearchBox')
             PackageDefinitionDetailsText = $Window.FindName('PackageDefinitionDetailsText')
@@ -146,7 +145,6 @@ function Get-EwWorkbenchState {
             UpdatePackageDefinitionsButton = $Window.FindName('UpdatePackageDefinitionsButton')
             PackageOutputPathBox = $Window.FindName('PackageOutputPathBox')
             BrowsePackageOutputPathButton = $Window.FindName('BrowsePackageOutputPathButton')
-            SavePackageOutputPathButton = $Window.FindName('SavePackageOutputPathButton')
             InstallDefinitionsListView = $Window.FindName('InstallDefinitionsListView')
             InstallDefinitionsSearchBox = $Window.FindName('InstallDefinitionsSearchBox')
             InstallDefinitionsCountLabel = $Window.FindName('InstallDefinitionsCountLabel')
@@ -156,7 +154,6 @@ function Get-EwWorkbenchState {
             InstallSelectedPackagesButton = $Window.FindName('InstallSelectedPackagesButton')
             QueueDownloadButton = $Window.FindName('QueueDownloadButton')
             DownloadNowButton = $Window.FindName('DownloadNowButton')
-            SetLibraryPathButton = $Window.FindName('SetLibraryPathButton')
             SelectedAppText = $Window.FindName('SelectedAppText')
             StatusLabel = $Window.FindName('StatusLabel')
             SubtitleTextBlock = $Window.FindName('SubtitleTextBlock')
@@ -170,7 +167,7 @@ function Get-EwWorkbenchState {
             'NmeStorageAccountCombo', 'NmeContainerCombo', 'NmeHostBox', 'NmeClientIdBox',
             'NmeApiScopeBox', 'NmeOAuthTokenUrlBox', 'NmeClientSecretBox', 'ConnectNerdioButton',
             'NerdioDefinitionsPathBox', 'BrowseNerdioDefinitionsButton',
-            'SaveNerdioSettingsButton', 'SaveNerdioSetupButton',
+            'SaveNerdioSetupButton',
             'CompareNerdioButton', 'NerdioConnectionStatusLabel', 'NerdioComparisonListView',
             'CancelNerdioBatchButton', 'PublishSelectedNerdioButton', 'NerdioPublishResultsListView',
             'ReviewNerdioOutcomeButton', 'AcknowledgeNerdioOutcomeButton', 'PruneNerdioVersionsButton', 'PruneSelectedNerdioVersionsButton'

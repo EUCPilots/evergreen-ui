@@ -48,7 +48,7 @@ function Initialize-EwWorkbenchNerdioView {
     $actions = @{
         ConnectNerdioAzureButton = 'AzureConnect'; DisconnectNerdioButton = 'Disconnect'
         ConnectNerdioButton = 'ApiConnect'; CompareNerdioButton = 'Compare'
-        SaveNerdioSettingsButton = 'Save'; SaveNerdioSetupButton = 'Save'; BrowseNerdioDefinitionsButton = 'Browse'
+        SaveNerdioSetupButton = 'Save'; BrowseNerdioDefinitionsButton = 'Browse'
         PublishSelectedNerdioButton = 'Publish'; CancelNerdioBatchButton = 'Cancel'
         ReviewNerdioOutcomeButton = 'Review'
         AcknowledgeNerdioOutcomeButton = 'Acknowledge'
@@ -61,6 +61,14 @@ function Initialize-EwWorkbenchNerdioView {
             & $State.ModuleInvoker -Name 'Invoke-EwWorkbenchNerdioAction' -Parameters @{ State = $State; Action = $action }
         }.GetNewClosure())
     }
+    $State.NerdioDefinitionsPathBox.Add_LostKeyboardFocus({
+        & $State.ModuleInvoker -Name 'Invoke-EwWorkbenchNerdioAction' -Parameters @{ State = $State; Action = 'SavePath' }
+    }.GetNewClosure())
+    $State.Window.Add_Closing({
+        if ($State.NerdioDefinitionsPathBox.IsKeyboardFocusWithin) {
+            & $State.ModuleInvoker -Name 'Invoke-EwWorkbenchNerdioAction' -Parameters @{ State = $State; Action = 'SavePath' }
+        }
+    }.GetNewClosure())
     $State.NmeResourceGroupCombo.Add_SelectionChanged({
         if ($State.AllowNerdioEvents) {
             & $State.ModuleInvoker -Name 'Clear-EwWorkbenchNerdioComparison' -Parameters @{

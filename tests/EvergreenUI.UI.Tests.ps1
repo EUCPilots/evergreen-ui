@@ -875,7 +875,6 @@ Describe 'Evergreen Workbench WPF shell' {
                 $elements = @(
                     $state.LibraryPathBox
                     $state.BrowseLibraryPathButton
-                    $state.SetLibraryPathButton
                     $state.LoadLibraryButton
                     $window.FindName('LibraryActionsSeparator')
                     $state.UpdateLibraryButton
@@ -3058,10 +3057,10 @@ Import-Module -Name '$modulePath' -Force
                 $state.PackageOutputPathBox.Text | Should -Be 'C:\Downloads'
 
                 $state.PackageOutputPathBox.Text = 'C:\Packages'
-                $eventArgs = [System.Windows.RoutedEventArgs]::new(
-                    [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
-                )
-                $state.SavePackageOutputPathButton.RaiseEvent($eventArgs)
+                $eventArgs = [System.Windows.Input.KeyboardFocusChangedEventArgs]::new(
+                    [System.Windows.Input.Keyboard]::PrimaryDevice, 0, $null, $null)
+                $eventArgs.RoutedEvent = [System.Windows.Input.Keyboard]::LostKeyboardFocusEvent
+                $state.PackageOutputPathBox.RaiseEvent($eventArgs)
                 $state.Settings.PackageOutputPath | Should -Be 'C:\Packages'
                 Should -Invoke Set-EwSetting -Exactly 1 -ParameterFilter { $Name -eq 'OutputPath' }
                 Should -Invoke Set-EwSetting -Exactly 1 -ParameterFilter { $Name -eq 'PackageOutputPath' }
@@ -4658,9 +4657,10 @@ Describe 'Workbench Settings and About' {
                 $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
                 Mock Invoke-EwWorkbenchFolderCheck {}
                 $state.IntuneDefinitionsPathBox.Text = 'C:\Packages'
-                $state.SaveIntuneDefinitionsPathButton.RaiseEvent([System.Windows.RoutedEventArgs]::new(
-                        [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
-                    ))
+                $eventArgs = [System.Windows.Input.KeyboardFocusChangedEventArgs]::new(
+                    [System.Windows.Input.Keyboard]::PrimaryDevice, 0, $null, $null)
+                $eventArgs.RoutedEvent = [System.Windows.Input.Keyboard]::LostKeyboardFocusEvent
+                $state.IntuneDefinitionsPathBox.RaiseEvent($eventArgs)
                 $state.IntuneM365PathBox.Text = 'C:\M365'
                 Invoke-EwWorkbenchM365Action -State $state -Provider Intune -Action Save
                 $state.NerdioDefinitionsPathBox.Text = 'C:\Nerdio'
@@ -4834,15 +4834,69 @@ Describe 'Workbench Settings and About' {
 
                 $state.LibraryPathBox.SelectedItem = $first
                 $state.LibraryPathBox.Text | Should -Be $first
+                (Get-EwSetting).LibraryPath | Should -Be $first
 
                 $state.LibraryPathBox.Text = $third
-                $state.SetLibraryPathButton.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))
+                $eventArgs = [System.Windows.Input.KeyboardFocusChangedEventArgs]::new(
+                    [System.Windows.Input.Keyboard]::PrimaryDevice, 0, $null, $null)
+                $eventArgs.RoutedEvent = [System.Windows.Input.Keyboard]::LostKeyboardFocusEvent
+                $state.LibraryPathBox.RaiseEvent($eventArgs)
                 (Get-EwSetting).LibraryPath | Should -Be $third
-                @($state.LibraryPathBox.ItemsSource) | Should -Be @($third, $second, $first)
+                @($state.LibraryPathBox.ItemsSource) | Should -Be @($third, $first, $second)
                 $state.LibraryPathBox.Text | Should -Be $third
             }
             finally {
                 $window.Close()
+            }
+        }
+    }
+
+    It 'reports a library path save failure and keeps the previous setting' {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                $previous = [string]$state.Settings.LibraryPath
+                Mock Set-EwSetting { throw 'Settings write failed' }
+                $state.LibraryPathBox.Text = 'C:\Changed'
+                $eventArgs = [System.Windows.Input.KeyboardFocusChangedEventArgs]::new(
+                    [System.Windows.Input.Keyboard]::PrimaryDevice, 0, $null, $null)
+                $eventArgs.RoutedEvent = [System.Windows.Input.Keyboard]::LostKeyboardFocusEvent
+                $state.LibraryPathBox.RaiseEvent($eventArgs)
+                $state.Settings.LibraryPath | Should -Be $previous
+                $state.ActivityLog.Text | Should -Match 'Could not save library location:.*Settings write failed'
+            }
+            finally {
+                $window.Close()
+            }
+        }
+    }
+
+    It 'saves the focused <Setting> edit when the window closes' -Skip:$isGitHubRunner -ForEach @(
+        @{ View = 'Library'; Control = 'LibraryPathBox'; Setting = 'LibraryPath' }
+        @{ View = 'Packages'; Control = 'IntuneDefinitionsPathBox'; Setting = 'IntuneDefinitionsPath' }
+        @{ View = 'Packages'; Control = 'PackageOutputPathBox'; Setting = 'PackageOutputPath' }
+        @{ View = 'Nerdio'; Control = 'NerdioDefinitionsPathBox'; Setting = 'NerdioDefinitionsPath' }
+    ) {
+        InModuleScope EvergreenUI -Parameters @{ View = $View; Control = $Control; Setting = $Setting } {
+            $window = Get-EwWorkbenchWindow
+            try {
+                Mock Invoke-EwWorkbenchPackageDefinitionsLoad {}
+                $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                $window.WindowStartupLocation = 'Manual'
+                $window.Left = -10000
+                $window.Top = -10000
+                $window.Show()
+                Show-EwWorkbenchView -State $state -View $View
+                $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                $null = $state[$Control].Focus()
+                $state[$Control].IsKeyboardFocusWithin | Should -BeTrue
+                $state[$Control].Text = "C:\Closing-$Setting"
+                $window.Close()
+                (Get-EwSetting)[$Setting] | Should -Be "C:\Closing-$Setting"
+            }
+            finally {
+                if ($window.IsVisible) { $window.Close() }
             }
         }
     }

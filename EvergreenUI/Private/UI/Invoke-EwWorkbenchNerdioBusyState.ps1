@@ -8,7 +8,7 @@ function Invoke-EwWorkbenchNerdioBusyState {
     $idle = $null -eq $State.ActiveJobId
     foreach ($control in $State.NerdioSettingControls.Values) { $control.IsEnabled = $idle }
     foreach ($name in 'UseNerdioDeviceCodeToggle', 'NmeClientSecretBox', 'ConnectNerdioAzureButton',
-        'BrowseNerdioDefinitionsButton', 'SaveNerdioSettingsButton', 'SaveNerdioSetupButton', 'NerdioComparisonListView') {
+        'BrowseNerdioDefinitionsButton', 'SaveNerdioSetupButton', 'NerdioComparisonListView') {
         $State[$name].IsEnabled = $idle
     }
     $State.NmeResourceGroupCombo.IsEnabled = $idle -and $null -ne $State.NerdioAzureIdentity

@@ -421,20 +421,14 @@ function Initialize-EwWorkbenchView {
         }
     }.GetNewClosure())
 
-    $State.BrowseLibraryPathButton.Add_Click({
-        $dialog = [Microsoft.Win32.OpenFolderDialog]::new()
-        $dialog.Title = 'Select the Evergreen library folder'
-        if (-not [string]::IsNullOrWhiteSpace($State.LibraryPathBox.Text) -and
-            (Test-Path -LiteralPath $State.LibraryPathBox.Text -PathType Container)) {
-            $dialog.InitialDirectory = $State.LibraryPathBox.Text
+    $State.SavingLibraryPath = $false
+    $saveLibraryPath = {
+        $libraryPath = [string]$State.LibraryPathBox.Text
+        if ($State.SavingLibraryPath -or $libraryPath -ceq [string]$State.Settings.LibraryPath) {
+            return
         }
-        if ($dialog.ShowDialog($State.Window)) {
-            $State.LibraryPathBox.Text = $dialog.FolderName
-        }
-    }.GetNewClosure())
-    $State.SetLibraryPathButton.Add_Click({
+        $State.SavingLibraryPath = $true
         try {
-            $libraryPath = [string]$State.LibraryPathBox.Text
             & $State.ModuleInvoker -Name 'Set-EwSetting' -Parameters @{ Name = 'LibraryPath'; Value = $libraryPath }
             $saved = & $State.ModuleInvoker -Name 'Get-EwSetting' -Parameters @{}
             $State.Settings.LibraryPath = [string]$saved.LibraryPath
@@ -448,6 +442,36 @@ function Initialize-EwWorkbenchView {
                 Message = "Could not save library location: $($_.Exception.Message)"
                 Level = 'Error'
             }
+        }
+        finally {
+            $State.SavingLibraryPath = $false
+        }
+    }.GetNewClosure()
+    $State.LibraryPathBox.Add_LostKeyboardFocus({
+        $newFocus = $args[1].NewFocus
+        if ($null -eq $newFocus -or ($newFocus -ne $State.LibraryPathBox -and -not $State.LibraryPathBox.IsAncestorOf($newFocus))) {
+            & $saveLibraryPath
+        }
+    }.GetNewClosure())
+    $State.LibraryPathBox.Add_SelectionChanged({
+        if (-not $State.SavingLibraryPath -and $null -ne $State.LibraryPathBox.SelectedItem) {
+            $State.LibraryPathBox.Text = [string]$State.LibraryPathBox.SelectedItem
+            & $saveLibraryPath
+        }
+    }.GetNewClosure())
+    $State.Window.Add_Closing({
+        if ($State.LibraryPathBox.IsKeyboardFocusWithin) { & $saveLibraryPath }
+    }.GetNewClosure())
+    $State.BrowseLibraryPathButton.Add_Click({
+        $dialog = [Microsoft.Win32.OpenFolderDialog]::new()
+        $dialog.Title = 'Select the Evergreen library folder'
+        if (-not [string]::IsNullOrWhiteSpace($State.LibraryPathBox.Text) -and
+            (Test-Path -LiteralPath $State.LibraryPathBox.Text -PathType Container)) {
+            $dialog.InitialDirectory = $State.LibraryPathBox.Text
+        }
+        if ($dialog.ShowDialog($State.Window)) {
+            $State.LibraryPathBox.Text = $dialog.FolderName
+            & $saveLibraryPath
         }
     }.GetNewClosure())
     Initialize-EwWorkbenchLibraryView -State $State

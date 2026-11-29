@@ -218,12 +218,9 @@ Describe 'Packages tabs and local detection freshness' {
             $state.IntuneDefinitionsPathBox.Text = 'C:\Saved'
             $focusArgs = [System.Windows.Input.KeyboardFocusChangedEventArgs]::new(
                 [System.Windows.Input.Keyboard]::PrimaryDevice, 0,
-                $state.IntuneDefinitionsPathBox, $state.SaveIntuneDefinitionsPathButton)
+                $state.IntuneDefinitionsPathBox, $null)
             $focusArgs.RoutedEvent = [System.Windows.Input.Keyboard]::LostKeyboardFocusEvent
             $state.IntuneDefinitionsPathBox.RaiseEvent($focusArgs)
-            Should -Invoke Invoke-EwWorkbenchJob -Exactly 0
-            $state.SaveIntuneDefinitionsPathButton.RaiseEvent([System.Windows.RoutedEventArgs]::new(
-                [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))
             $state.Settings.IntuneDefinitionsPath | Should -Be 'C:\Saved'
             Should -Invoke Set-EwSetting -Exactly 1 -ParameterFilter {
                 $Name -eq 'IntuneDefinitionsPath' -and $Value -eq 'C:\Saved'
@@ -259,21 +256,19 @@ Describe 'Packages tabs and local detection freshness' {
             $state.InstallTab.Content | Should -Be $state.InstallDefinitionsListView.Parent
             $definitionsPathRow = $state.IntuneDefinitionsPathBox.Parent
             $state.BrowseIntuneDefinitionsButton.Parent | Should -Be $definitionsPathRow
-            $state.SaveIntuneDefinitionsPathButton.Parent | Should -Be $definitionsPathRow
+            $script:packagesWindow.FindName('SaveIntuneDefinitionsPathButton') | Should -BeNullOrEmpty
             $state.LoadPackageDefinitionsButton.Parent | Should -Be $definitionsPathRow
             $state.UpdatePackageDefinitionsButton.Parent | Should -Be $definitionsPathRow
             foreach ($button in @(
                     $state.BrowseIntuneDefinitionsButton,
-                    $state.SaveIntuneDefinitionsPathButton,
                     $state.LoadPackageDefinitionsButton,
                     $state.UpdatePackageDefinitionsButton
                 )) {
                 [System.Windows.Controls.Grid]::GetRow($button) | Should -Be 0
             }
             [System.Windows.Controls.Grid]::GetColumn($state.BrowseIntuneDefinitionsButton) | Should -Be 4
-            [System.Windows.Controls.Grid]::GetColumn($state.SaveIntuneDefinitionsPathButton) | Should -Be 5
-            [System.Windows.Controls.Grid]::GetColumn($state.LoadPackageDefinitionsButton) | Should -Be 6
-            [System.Windows.Controls.Grid]::GetColumn($state.UpdatePackageDefinitionsButton) | Should -Be 8
+            [System.Windows.Controls.Grid]::GetColumn($state.LoadPackageDefinitionsButton) | Should -Be 5
+            [System.Windows.Controls.Grid]::GetColumn($state.UpdatePackageDefinitionsButton) | Should -Be 7
             $state.NavIntune | Should -Not -BeNullOrEmpty
             $state.NavNerdio | Should -Not -BeNullOrEmpty
             $state.UiStateReady = $false
@@ -595,18 +590,38 @@ Describe 'Packages tabs and local detection freshness' {
         }
     }
 
-    It 'keeps the shared folder unsaved until Save path is selected' {
+    It 'saves the shared folder when editing ends' {
         InModuleScope EvergreenUI {
             $state = $script:packagesState
-            $state.IntuneDefinitionsPathBox.Text = 'C:\Unsaved'
+            $state.IntuneDefinitionsPathBox.Text = 'C:\Changed'
             $state.Settings.IntuneDefinitionsPath | Should -BeNullOrEmpty
             Should -Invoke Set-EwSetting -Exactly 0
-            $state.SaveIntuneDefinitionsPathButton.RaiseEvent([System.Windows.RoutedEventArgs]::new(
-                [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))
-            $state.Settings.IntuneDefinitionsPath | Should -Be 'C:\Unsaved'
+            $focusArgs = [System.Windows.Input.KeyboardFocusChangedEventArgs]::new(
+                [System.Windows.Input.Keyboard]::PrimaryDevice, 0, $null, $null)
+            $focusArgs.RoutedEvent = [System.Windows.Input.Keyboard]::LostKeyboardFocusEvent
+            $state.IntuneDefinitionsPathBox.RaiseEvent($focusArgs)
+            $state.Settings.IntuneDefinitionsPath | Should -Be 'C:\Changed'
             Should -Invoke Set-EwSetting -Exactly 1 -ParameterFilter {
-                $Name -eq 'IntuneDefinitionsPath' -and $Value -eq 'C:\Unsaved'
+                $Name -eq 'IntuneDefinitionsPath' -and $Value -eq 'C:\Changed'
             }
+        }
+    }
+
+    It 'reports a failure to save <Setting> without changing the saved value' -ForEach @(
+        @{ Control = 'IntuneDefinitionsPathBox'; Setting = 'IntuneDefinitionsPath' }
+        @{ Control = 'PackageOutputPathBox'; Setting = 'PackageOutputPath' }
+    ) {
+        InModuleScope EvergreenUI -Parameters @{ Control = $Control; Setting = $Setting } {
+            $state = $script:packagesState
+            $previous = [string]$state.Settings[$Setting]
+            Mock Set-EwSetting { throw 'Settings write failed' }
+            $state[$Control].Text = 'C:\Changed'
+            $focusArgs = [System.Windows.Input.KeyboardFocusChangedEventArgs]::new(
+                [System.Windows.Input.Keyboard]::PrimaryDevice, 0, $null, $null)
+            $focusArgs.RoutedEvent = [System.Windows.Input.Keyboard]::LostKeyboardFocusEvent
+            $state[$Control].RaiseEvent($focusArgs)
+            $state.Settings[$Setting] | Should -Be $previous
+            $state.ActivityLog.Text | Should -Match 'Could not save.*Settings write failed'
         }
     }
 
