@@ -1233,8 +1233,22 @@
                                 </ComboBox>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal">
-                                <Label x:Name="IntuneDefinitionSearchLabel" Content="Search" Target="{Binding ElementName=IntuneDefinitionSearchBox}" VerticalAlignment="Center" Padding="0" Margin="0,0,8,0" />
-                                <TextBox x:Name="IntuneDefinitionSearchBox" Width="200" VerticalContentAlignment="Center" AutomationProperties.Name="Search Intune definitions" />
+                                <Grid Width="315" MinHeight="32">
+                                    <TextBox x:Name="IntuneDefinitionSearchBox"
+                                             Padding="8,4,32,4"
+                                             VerticalContentAlignment="Center"
+                                             ToolTip="Search Intune definitions and apps"
+                                             AutomationProperties.Name="Search Intune definitions and apps" />
+                                    <TextBlock x:Name="IntuneDefinitionSearchIcon"
+                                               Text="&#xE721;"
+                                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                               FontSize="16"
+                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                               HorizontalAlignment="Right"
+                                               VerticalAlignment="Center"
+                                               Margin="0,0,10,0"
+                                               IsHitTestVisible="False" />
+                                </Grid>
                             </StackPanel>
                         </DockPanel>
                         <Grid Grid.Row="1">
