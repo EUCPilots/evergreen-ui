@@ -507,7 +507,7 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <WrapPanel x:Name="AppsSearchToolbar" Grid.Row="0" Margin="0,0,0,12">
-                        <Grid Width="310" MinHeight="32" Margin="0,0,12,4">
+                        <Grid Width="315" MinHeight="32" Margin="0,0,12,4">
                             <TextBox x:Name="AppSearchBox"
                                      Padding="8,4,32,4"
                                      VerticalContentAlignment="Center"
@@ -640,12 +640,11 @@
                                            HorizontalAlignment="Right"
                                            VerticalAlignment="Bottom"
                                            Margin="0,0,0,6">
-                                    <Button x:Name="ExportArtifactsButton"
-                                            Content="Export to CSV"
+                                    <Button x:Name="ClearArtifactFiltersButton"
+                                            Content="Clear filters"
                                             Margin="0,0,8,0"
-                                            IsEnabled="{Binding HasItems, ElementName=ArtifactsGrid, FallbackValue=False}"
-                                            ToolTip="Export displayed artifacts and visible columns to CSV"
-                                            AutomationProperties.Name="Export artifacts to CSV" />
+                                            ToolTip="Clear all artifact filters and show all columns"
+                                            AutomationProperties.Name="Clear filters" />
                                     <Button x:Name="ShowArtifactColumnsButton"
                                             ToolTip="Show or hide artifact columns. Version and URI are always visible."
                                             AutomationProperties.Name="Show or hide artifact columns">
@@ -658,6 +657,17 @@
                                                        FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" />
                                         </StackPanel>
                                     </Button>
+                                    <Border x:Name="ArtifactExportSeparator"
+                                            Width="1"
+                                            Height="20"
+                                            Margin="8,6,8,6"
+                                            Background="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                            VerticalAlignment="Center" />
+                                    <Button x:Name="ExportArtifactsButton"
+                                            Content="Export to CSV"
+                                            IsEnabled="{Binding HasItems, ElementName=ArtifactsGrid, FallbackValue=False}"
+                                            ToolTip="Export displayed artifacts and visible columns to CSV"
+                                            AutomationProperties.Name="Export artifacts to CSV" />
                                 </WrapPanel>
                             </Grid>
                             <DataGrid x:Name="ArtifactsGrid"

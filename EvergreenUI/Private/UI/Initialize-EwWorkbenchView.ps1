@@ -245,6 +245,36 @@ function Initialize-EwWorkbenchView {
             }
         }
     }.GetNewClosure())
+    $State.ClearArtifactFiltersButton.Add_Click({
+        try {
+            $State.AllowFilterEvents = $false
+            try {
+                foreach ($filterState in $State.ArtifactFilterControls.Values) {
+                    foreach ($checkBox in $filterState.CheckBoxes) {
+                        $checkBox.IsChecked = $false
+                    }
+                }
+            }
+            finally {
+                $State.AllowFilterEvents = $true
+            }
+            & $State.ModuleInvoker -Name 'Invoke-EwWorkbenchArtifactList' -Parameters @{ State = $State }
+            $State.ArtifactHiddenColumns.Clear()
+            & $State.ModuleInvoker -Name 'Save-EwWorkbenchUiSetting' -Parameters @{
+                State = $State
+                Name = 'ArtifactHiddenColumns'
+                Value = ''
+            }
+            & $State.ModuleInvoker -Name 'Invoke-EwWorkbenchArtifactColumn' -Parameters @{ State = $State }
+        }
+        catch {
+            & $State.ModuleInvoker -Name 'Write-EwWorkbenchLog' -Parameters @{
+                State = $State
+                Message = "Could not clear artifact filters: $($_.Exception.Message)"
+                Level = 'Error'
+            }
+        }
+    }.GetNewClosure())
     $columnMenu = $State.ShowArtifactColumnsButton.ContextMenu
     $columnMenu.PlacementTarget = $State.ShowArtifactColumnsButton
     Invoke-EwWorkbenchArtifactColumn -State $State

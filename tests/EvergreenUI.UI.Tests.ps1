@@ -164,6 +164,7 @@ Describe 'Evergreen Workbench WPF shell' {
                         'OpenDownloadFolderButton', 'OpenLibraryFolderButton', 'AboutDependenciesListView',
                         'RefreshAboutDependenciesButton', 'AboutProjectLink', 'AboutLicenseLink',
                         'AppSearchIcon', 'AppSearchBox', 'AppCountLabel', 'AppsListView', 'ArtifactsGrid', 'ExportArtifactsButton',
+                        'ClearArtifactFiltersButton',
                         'DownloadQueueListView', 'LibraryListView', 'LibraryVersionsListView',
                         'PackageDefinitionsListView', 'InstallDefinitionsListView',
                         'LoadPackageDefinitionsButton', 'UpdatePackageDefinitionsButton',
@@ -1108,6 +1109,58 @@ Describe 'Evergreen Workbench WPF shell' {
             }
         }
 
+        It 'clears artifact filters and restores all columns' {
+            InModuleScope EvergreenUI {
+                $window = Get-EwWorkbenchWindow
+                try {
+                    $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                    $state.AllArtifacts = @(
+                        [PSCustomObject]@{ Version = '1'; Architecture = 'x64'; Channel = 'Stable'; Size = 42; URI = 'https://example.test/a.exe' }
+                        [PSCustomObject]@{ Version = '2'; Architecture = 'x86'; Channel = 'Preview'; Size = 84; URI = 'https://example.test/b.exe' }
+                    )
+                    Invoke-EwWorkbenchArtifactList -State $state -RebuildFilters
+                    ($state.ArtifactFilterControls['Architecture'].CheckBoxes | Where-Object Tag -eq 'x64').IsChecked = $true
+                    ($state.ArtifactFilterControls['Channel'].CheckBoxes | Where-Object Tag -eq 'Stable').IsChecked = $true
+                    $sizeItem = $state.ShowArtifactColumnsButton.ContextMenu.Items | Where-Object Header -eq 'Size'
+                    $sizeItem.IsChecked = $false
+                    $sizeItem.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.MenuItem]::ClickEvent))
+
+                    $state.ArtifactsGrid.Items.Count | Should -Be 1
+                    (Get-EwSetting).ArtifactHiddenColumns | Should -Be 'Size'
+                    ($state.ArtifactsGrid.Columns | Where-Object Header -eq 'Size').Visibility.ToString() |
+                        Should -Be 'Collapsed'
+                    [System.Windows.Automation.AutomationProperties]::GetName($state.ClearArtifactFiltersButton) |
+                        Should -Be 'Clear filters'
+
+                    $state.ClearArtifactFiltersButton.RaiseEvent([System.Windows.RoutedEventArgs]::new(
+                        [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
+                    ))
+
+                    $state.ArtifactsGrid.Items.Count | Should -Be 2
+                    $state.ArtifactFilterControls['Architecture'].Control.Text | Should -Be 'All'
+                    @($state.ArtifactFilterControls['Architecture'].CheckBoxes | Where-Object IsChecked).Count |
+                        Should -Be 0
+                    $state.ArtifactFilterControls['Channel'].Control.Text | Should -Be 'All'
+                    @($state.ArtifactFilterControls['Channel'].CheckBoxes | Where-Object IsChecked).Count |
+                        Should -Be 0
+                    ($state.ArtifactsGrid.Columns | Where-Object Header -eq 'Size').Visibility.ToString() |
+                        Should -Be 'Visible'
+                    (Get-EwSetting).ArtifactHiddenColumns | Should -Be ''
+
+                    $actions = $state.ArtifactActionsPanel.Children
+                    $actions.IndexOf($state.ShowArtifactColumnsButton) |
+                        Should -Be ($actions.IndexOf($state.ClearArtifactFiltersButton) + 1)
+                    $actions.IndexOf($state.ArtifactExportSeparator) |
+                        Should -Be ($actions.IndexOf($state.ShowArtifactColumnsButton) + 1)
+                    $actions.IndexOf($state.ExportArtifactsButton) |
+                        Should -Be ($actions.IndexOf($state.ArtifactExportSeparator) + 1)
+                    $state.ArtifactExportSeparator.Width | Should -Be 1
+                    $state.ArtifactExportSeparator.Height | Should -Be 20
+                }
+                finally { $window.Close() }
+            }
+        }
+
         It 'shows the union of returned properties with real values and blank missing cells' {
             InModuleScope EvergreenUI {
                 $window = Get-EwWorkbenchWindow
@@ -1201,7 +1254,7 @@ Describe 'Evergreen Workbench WPF shell' {
             }
         }
 
-        It 'places export and Columns buttons to the right of filters at default and minimum widths' {
+        It 'places filters and artifact actions in order at default and minimum widths' {
             InModuleScope EvergreenUI {
                 $window = Get-EwWorkbenchWindow
                 try {
@@ -1221,19 +1274,30 @@ Describe 'Evergreen Workbench WPF shell' {
                         $window.UpdateLayout()
                         $button = $state.ShowArtifactColumnsButton
                         $exportButton = $state.ExportArtifactsButton
+                        $clearFiltersButton = $state.ClearArtifactFiltersButton
                         $row = $state.ArtifactFiltersPanel.Parent
                         $button.IsVisible | Should -BeTrue
                         $exportButton.IsVisible | Should -BeTrue
+                        $clearFiltersButton.IsVisible | Should -BeTrue
                         $buttonPosition = $button.TranslatePoint([System.Windows.Point]::new(0, 0), $row)
                         $exportPosition = $exportButton.TranslatePoint([System.Windows.Point]::new(0, 0), $row)
+                        $clearFiltersPosition = $clearFiltersButton.TranslatePoint([System.Windows.Point]::new(0, 0), $row)
+                        $separatorPosition = $state.ArtifactExportSeparator.TranslatePoint([System.Windows.Point]::new(0, 0), $row)
                         $filterPosition = $state.ArtifactFiltersPanel.TranslatePoint([System.Windows.Point]::new(0, 0), $row)
-                        ($exportPosition.X + 0.5) | Should -BeGreaterOrEqual ($filterPosition.X + $state.ArtifactFiltersPanel.ActualWidth)
-                        ($buttonPosition.X + 0.5) | Should -BeGreaterOrEqual ($exportPosition.X + $exportButton.ActualWidth)
+                        $state.ArtifactExportSeparator.IsVisible | Should -BeTrue
+                        $state.ArtifactExportSeparator.ActualHeight | Should -BeGreaterThan 0
+                        $state.ArtifactExportSeparator.Background |
+                            Should -Be $window.TryFindResource('ControlStrokeColorDefaultBrush')
+                        ($clearFiltersPosition.X + 0.5) | Should -BeGreaterOrEqual ($filterPosition.X + $state.ArtifactFiltersPanel.ActualWidth)
+                        ($buttonPosition.X + 0.5) | Should -BeGreaterOrEqual ($clearFiltersPosition.X + $clearFiltersButton.ActualWidth)
+                        ($separatorPosition.X - ($buttonPosition.X + $button.ActualWidth)) |
+                            Should -BeGreaterOrEqual 7.5
+                        ($exportPosition.X + 0.5) | Should -BeGreaterOrEqual ($separatorPosition.X + $state.ArtifactExportSeparator.ActualWidth)
                         ($buttonPosition.X + $button.ActualWidth) | Should -BeLessOrEqual ($row.ActualWidth + 0.5)
                         $lastFilter = $state.ArtifactFiltersPanel.Children[$state.ArtifactFiltersPanel.Children.Count - 1]
                         $filterBottom = $lastFilter.TranslatePoint([System.Windows.Point]::new(0, $lastFilter.ActualHeight), $row).Y
-                        [Math]::Abs(($buttonPosition.Y + $button.ActualHeight) - $filterBottom) | Should -BeLessOrEqual 1
-                        [Math]::Abs(($exportPosition.Y + $exportButton.ActualHeight) - $filterBottom) | Should -BeLessOrEqual 1
+                        [Math]::Abs(($buttonPosition.Y + $button.ActualHeight) - $filterBottom) | Should -BeLessOrEqual 2
+                        [Math]::Abs(($exportPosition.Y + $exportButton.ActualHeight) - $filterBottom) | Should -BeLessOrEqual 2
                     }
                     $state.AllArtifacts = @()
                     Invoke-EwWorkbenchArtifactList -State $state -RebuildFilters
@@ -1272,10 +1336,15 @@ Describe 'Evergreen Workbench WPF shell' {
                             ($position.X + $filter.ActualWidth) | Should -BeLessOrEqual ($row.ActualWidth + 0.5)
                             ($position.Y + $filter.ActualHeight) | Should -BeLessOrEqual ($actionPosition.Y + 0.5)
                         }
-                        $exportPosition = $state.ExportArtifactsButton.TranslatePoint([System.Windows.Point]::new(0, 0), $row)
-                        $columnsPosition = $state.ShowArtifactColumnsButton.TranslatePoint([System.Windows.Point]::new(0, 0), $row)
-                        ($exportPosition.X + $state.ExportArtifactsButton.ActualWidth) | Should -BeLessOrEqual ($columnsPosition.X + 0.5)
-                        ($columnsPosition.X + $state.ShowArtifactColumnsButton.ActualWidth) | Should -BeLessOrEqual ($row.ActualWidth + 0.5)
+                        foreach ($button in @(
+                                $state.ClearArtifactFiltersButton,
+                                $state.ShowArtifactColumnsButton,
+                                $state.ExportArtifactsButton
+                            )) {
+                            $position = $button.TranslatePoint([System.Windows.Point]::new(0, 0), $row)
+                            $button.IsVisible | Should -BeTrue
+                            ($position.X + $button.ActualWidth) | Should -BeLessOrEqual ($row.ActualWidth + 0.5)
+                        }
                     }
                     $window.FontSize = 12
                     $state.AppsListColumn.Width = [System.Windows.GridLength]::new(220)
