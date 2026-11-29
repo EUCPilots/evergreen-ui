@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [2.1.0]
 
 ### Artifact resolution
 
@@ -9,14 +9,24 @@
 - Artifact resolution now uses the definition's `Application.Architecture` when Evergreen omits architecture metadata, including in compatibility checks and the Install table. Cached failures from the previous strict architecture check are bypassed; explicitly conflicting Evergreen architectures remain excluded.
 - Fixed Find latest versions closing the Workbench when a background query emits an empty information message. Empty information records are skipped while meaningful messages and lookup results continue to be processed.
 
-## [2.1.0]
-
 ### Workbench dialogs
 
 - Updated local installation confirmations to use the themed Fluent Workbench dialog with explicit **Install** or **Cancel** actions and a safe, non-destructive default.
 - Updated architecture compatibility warnings to use the themed confirmation dialog, with clear **Install anyway** or **Cancel** actions and the same safe default.
 - Updated the Restore Workbench defaults confirmation to use the themed dialog with explicit **Restore defaults** or **Cancel** actions.
 - Improved local installation confirmation text for singular and plural package lists.
+
+### Search and artifact controls
+
+- Refined the Apps search toolbar with a wrapping layout, search icon, application count, and compact Actions menu with dropdown chevrons.
+- Aligned the Intune definition and app search controls with the Apps search layout.
+- Added a **Clear filters** action that restores all artifact filters and hidden columns, including the saved column visibility setting.
+- Unified Workbench menu and dropdown shadows and added high-contrast and no-drop-shadow fallbacks.
+
+### Local installation
+
+- Stages install files in the downloaded artifact directory and runs local installation from that directory.
+- Preserves a downloaded installer when a definition's Source folder contains a file with the same name.
 
 ## [2.0.10]
 
