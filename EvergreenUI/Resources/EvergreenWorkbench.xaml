@@ -50,6 +50,11 @@
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Padding" Value="0" />
         </Style>
+        <Style TargetType="{x:Type Button}"
+               BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Padding" Value="12,4" />
+        </Style>
         <Style x:Key="ProviderTabItemStyle" TargetType="{x:Type TabItem}">
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
             <Setter Property="Background" Value="Transparent" />
@@ -580,7 +585,7 @@
                                                     FontFamily="Segoe Fluent Icons"
                                                     FontSize="16"
                                                     HorizontalAlignment="Center"
-                                                    Padding="4,0"
+                                                    Padding="12,4"
                                                     Background="Transparent"
                                                     BorderThickness="0"
                                                     ToolTip="Toggle favourite"
@@ -588,6 +593,7 @@
                                                 <Button.Style>
                                                     <Style TargetType="{x:Type Button}"
                                                            BasedOn="{StaticResource {x:Type Button}}">
+                                                        <Setter Property="Height" Value="32" />
                                                         <Setter Property="Content" Value="&#xE734;" />
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding IsFavourite}" Value="True">
@@ -648,11 +654,14 @@
                                                ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
                                     <Button x:Name="ClearArtifactFiltersButton"
                                             Content="Clear filters"
+                                            Height="32"
                                             Margin="0,0,8,0"
                                             ToolTip="Clear all artifact filters and show all columns"
+                                            Padding="12,4"
                                             AutomationProperties.Name="Clear filters" />
                                     <Button x:Name="ShowArtifactColumnsButton"
                                             ToolTip="Show or hide artifact columns. Version and URI are always visible."
+                                            Padding="12,4"
                                             AutomationProperties.Name="Show or hide artifact columns">
                                         <Button.ContextMenu>
                                             <ContextMenu Placement="Bottom" Style="{StaticResource WorkbenchMenuShadowStyle}" />
@@ -673,6 +682,7 @@
                                             Content="Export to CSV"
                                             IsEnabled="{Binding HasItems, ElementName=ArtifactsGrid, FallbackValue=False}"
                                             ToolTip="Export displayed artifacts and visible columns to CSV"
+                                            Padding="12,4"
                                             AutomationProperties.Name="Export artifacts to CSV" />
                                 </WrapPanel>
                             </Grid>
@@ -702,7 +712,7 @@
                             <StackPanel Grid.Column="1" Orientation="Horizontal">
                                 <Button x:Name="ClearCompletedQueueButton"
                                         Content="Clear completed"
-                                        Padding="8,4"
+                                        Padding="12,4"
                                         VerticalAlignment="Center"
                                         IsEnabled="False"
                                         AutomationProperties.HelpText="Remove downloaded and failed items from the queue" />
@@ -712,14 +722,15 @@
                                         Background="{DynamicResource SubtleFillColorSecondaryBrush}" />
                                 <Button x:Name="ChangeDownloadPathButton"
                                         Content="Change destination"
-                                        Padding="8,4"
+                                        Padding="12,4"
                                         VerticalAlignment="Center"
                                         ToolTip="Change download destination"
                                         AutomationProperties.Name="Change destination" />
                                 <Button x:Name="DownloadTrayActionButton"
                                         Content="Download"
                                         Style="{DynamicResource AccentButtonStyle}"
-                                        Padding="8,4"
+                                        Height="32"
+                                        Padding="12,4"
                                         Margin="8,0,0,0"
                                         VerticalAlignment="Center"
                                         IsEnabled="False" />
@@ -730,14 +741,15 @@
                                 <Button x:Name="QueueDownloadButton"
                                         Content="Add to queue"
                                         Style="{DynamicResource AccentButtonStyle}"
-                                        Padding="8,4"
+                                        Height="32"
+                                        Padding="12,4"
                                         FontWeight="SemiBold"
                                         VerticalAlignment="Center"
                                         IsEnabled="False" />
                                 <Button x:Name="DownloadNowButton"
                                         Content="Download now"
                                         Margin="8,0,0,0"
-                                        Padding="8,4"
+                                        Padding="12,4"
                                         VerticalAlignment="Center"
                                         IsEnabled="False" />
                             </StackPanel>
@@ -804,17 +816,18 @@
                                         <StackPanel Orientation="Horizontal">
                                             <Button Content="x"
                                                     Tag="{Binding}"
-                                                    Padding="8,4"
+                                                    Padding="12,4"
                                                     ToolTip="Remove this queued download"
                                                     AutomationProperties.Name="Remove queued download" />
                                             <Button Content="Open folder"
                                                     Tag="{Binding}"
-                                                    Padding="8,4"
+                                                    Padding="12,4"
                                                     Margin="4,0,0,0"
                                                     ToolTip="Open the folder containing this download"
                                                     AutomationProperties.Name="Open downloaded file folder">
                                                 <Button.Style>
                                                     <Style TargetType="{x:Type Button}">
+                                                        <Setter Property="Height" Value="32" />
                                                         <Setter Property="Visibility" Value="Collapsed" />
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding Status}" Value="Downloaded">
@@ -886,6 +899,7 @@
                             <Button x:Name="UpdateLibraryButton"
                                     Content="Update library"
                                     Style="{DynamicResource AccentButtonStyle}"
+                                    Height="32"
                                     Padding="12,4"
                                     FontWeight="SemiBold" />
                         </StackPanel>
@@ -1056,6 +1070,7 @@
                                             Grid.Column="7"
                                             Content="Update definitions"
                                             Style="{DynamicResource AccentButtonStyle}"
+                                            Height="32"
                                             Margin="8,0,0,0"
                                             Padding="12,4" />
                                 </Grid>
@@ -1198,6 +1213,7 @@
                                         <Button x:Name="InstallSelectedPackagesButton"
                                                 Content="Install selected"
                                                 Style="{DynamicResource AccentButtonStyle}"
+                                                Height="32"
                                                 Padding="12,4"
                                                 FontWeight="SemiBold"
                                                 IsEnabled="False" />
@@ -1367,7 +1383,7 @@
                                 <Grid>
                                     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                                     <DockPanel Margin="0,0,0,12">
-                                        <Button x:Name="CloseIntuneDefinitionDrawerButton" DockPanel.Dock="Right" Content="Close" Padding="10,4" AutomationProperties.Name="Close definition inspector" />
+                                        <Button x:Name="CloseIntuneDefinitionDrawerButton" DockPanel.Dock="Right" Content="Close" Padding="12,4" AutomationProperties.Name="Close definition inspector" />
                                         <TextBlock x:Name="IntuneInspectedDefinitionNameText" Text="{Binding DefinitionName}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
                                     </DockPanel>
                                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -1426,7 +1442,7 @@
                                 <Button x:Name="PublishIntuneUpdateButton" Content="Import update for existing installations..." Margin="0,0,8,0"
                                         Padding="12,4" IsEnabled="False" />
                                 <Button x:Name="PublishSelectedIntuneButton" Content="Import for deployment..."
-                                        Style="{DynamicResource AccentButtonStyle}" Padding="12,4" IsEnabled="False" FontWeight="SemiBold"/>
+                                        Style="{DynamicResource AccentButtonStyle}" Height="32" Padding="12,4" IsEnabled="False" FontWeight="SemiBold"/>
                             </WrapPanel>
                         </Grid>
                         <TextBlock x:Name="IntuneImportBlockersText" TextWrapping="Wrap" FontSize="12" />
@@ -1510,7 +1526,7 @@
                                                 <TextBlock x:Name="IntuneM365PreviewText" Text="Select a configuration and preview the operation." TextWrapping="Wrap" Margin="0,0,0,8" />
                                                 <WrapPanel Margin="0,0,0,8">
                                                     <Button x:Name="IntuneM365BuildButton" Content="Build only" Padding="12,4" Margin="0,0,8,0" />
-                                                    <Button x:Name="IntuneM365PublishButton" Content="Build and publish" Style="{DynamicResource AccentButtonStyle}" Padding="12,4" Margin="0,0,8,0" FontWeight="SemiBold" />
+                                                    <Button x:Name="IntuneM365PublishButton" Content="Build and publish" Style="{DynamicResource AccentButtonStyle}" Height="32" Padding="12,4" Margin="0,0,8,0" FontWeight="SemiBold" />
                                                     <Button x:Name="IntuneM365CancelButton" Content="Cancel" Padding="12,4" />
                                                 </WrapPanel>
                                             </StackPanel>
@@ -1598,7 +1614,7 @@
                                         VerticalAlignment="Center" Background="{DynamicResource ControlStrokeColorDefaultBrush}" />
                                 <Button x:Name="CancelNerdioBatchButton" Content="Cancel batch" Margin="0,0,8,0" Padding="12,4" IsEnabled="False" />
                             </StackPanel>
-                            <Button x:Name="PublishSelectedNerdioButton" Content="Publish selected" Style="{DynamicResource AccentButtonStyle}" Padding="12,4" IsEnabled="False" FontWeight="SemiBold" />
+                            <Button x:Name="PublishSelectedNerdioButton" Content="Publish selected" Style="{DynamicResource AccentButtonStyle}" Height="32" Padding="12,4" IsEnabled="False" FontWeight="SemiBold" />
                         </WrapPanel>
                     </Grid>
                     <DataGrid x:Name="NerdioPublishResultsListView" Grid.Row="3" AutoGenerateColumns="False"
@@ -1676,7 +1692,7 @@
                                                 <TextBlock x:Name="NerdioM365PreviewText" Text="Select a configuration and preview the operation." TextWrapping="Wrap" Margin="0,0,0,8" />
                                                 <WrapPanel>
                                                     <Button x:Name="NerdioM365BuildButton" Content="Build only" Padding="12,4" Margin="0,0,8,0" />
-                                                    <Button x:Name="NerdioM365PublishButton" Content="Build and publish" Style="{DynamicResource AccentButtonStyle}" Padding="12,4" Margin="0,0,8,0" FontWeight="SemiBold" />
+                                                    <Button x:Name="NerdioM365PublishButton" Content="Build and publish" Style="{DynamicResource AccentButtonStyle}" Height="32" Padding="12,4" Margin="0,0,8,0" FontWeight="SemiBold" />
                                                     <Button x:Name="NerdioM365CancelButton" Content="Cancel" Padding="12,4" />
                                                 </WrapPanel>
                                             </StackPanel>
