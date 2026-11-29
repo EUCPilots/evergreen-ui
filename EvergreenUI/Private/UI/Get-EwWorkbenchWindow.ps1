@@ -44,6 +44,28 @@ function Get-EwWorkbenchWindow {
         Write-Warning -Message "EvergreenUI: Could not load the Workbench window icon from ${iconPath}: $($_.Exception.Message)"
     }
 
+    $searchBox = $window.FindName('AppSearchBox')
+    $templateDescriptor = [System.ComponentModel.DependencyPropertyDescriptor]::FromProperty(
+        [System.Windows.Controls.Control]::TemplateProperty, [System.Windows.Controls.TextBox]
+    )
+    $positionSearchClearButton = [System.EventHandler]{
+        param($eventSource)
+        $null = $eventSource.ApplyTemplate()
+        if ($null -ne $eventSource.Template) {
+            $clearButton = $eventSource.Template.FindName('DeleteButton', $eventSource)
+            if ($clearButton -is [System.Windows.Controls.Button]) {
+                $clearButton.Margin = [System.Windows.Thickness]::new(0, 4, 36, 4)
+            }
+        }
+    }
+    $templateDescriptor.AddValueChanged($searchBox, $positionSearchClearButton)
+    $window.Add_Loaded({
+        $positionSearchClearButton.Invoke($searchBox, [EventArgs]::Empty)
+    }.GetNewClosure())
+    $window.Add_Closed({
+        $templateDescriptor.RemoveValueChanged($searchBox, $positionSearchClearButton)
+    }.GetNewClosure())
+
     $navigationColumn = $window.FindName('NavigationColumn')
     $navigationPane = $window.FindName('NavigationPane')
     $navigationBrand = $window.FindName('NavigationBrand')

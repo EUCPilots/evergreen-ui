@@ -507,9 +507,9 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <WrapPanel x:Name="AppsSearchToolbar" Grid.Row="0" Margin="0,0,0,12">
-                        <Grid Width="315" MinHeight="32" Margin="0,0,12,4">
+                        <Grid Width="310" MinHeight="32" Margin="0,0,12,4">
                             <TextBox x:Name="AppSearchBox"
-                                     Padding="32,4,8,4"
+                                     Padding="8,4,32,4"
                                      VerticalContentAlignment="Center"
                                      ToolTip="Search the application catalog"
                                      AutomationProperties.Name="Search applications" />
@@ -518,48 +518,35 @@
                                        FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                        FontSize="16"
                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                       HorizontalAlignment="Left"
+                                       HorizontalAlignment="Right"
                                        VerticalAlignment="Center"
-                                       Margin="10,0,0,0"
+                                       Margin="0,0,10,0"
                                        IsHitTestVisible="False" />
-                            <TextBlock x:Name="AppSearchPlaceholder"
-                                       Text="Search applications"
-                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                       VerticalAlignment="Center"
-                                       Margin="32,0,8,0"
-                                       IsHitTestVisible="False">
-                                <TextBlock.Style>
-                                    <Style TargetType="{x:Type TextBlock}">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding Text, ElementName=AppSearchBox}" Value="">
-                                                <Setter Property="Visibility" Value="Visible" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
                         </Grid>
-                        <TextBlock x:Name="AppCountLabel"
-                                   Text="0 applications"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                   VerticalAlignment="Center"
-                                   Margin="0,0,12,4" />
-                        <Button x:Name="EvergreenMenuButton"
-                                MinHeight="32"
-                                Margin="0,0,0,4"
-                                Padding="12,4"
-                                ToolTip="Refresh the catalog or manage Evergreen data and the Workbench cache"
-                                AutomationProperties.Name="Actions">
-                            <Button.ContextMenu>
-                                <ContextMenu Placement="Bottom" Style="{StaticResource WorkbenchMenuShadowStyle}" />
-                            </Button.ContextMenu>
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="Actions" VerticalAlignment="Center" />
-                                <TextBlock Text="&#xE70D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                           FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                            <TextBlock x:Name="AppCountLabel"
+                                       Text="0 applications"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                       VerticalAlignment="Center" />
+                            <Border x:Name="AppsActionsSeparator"
+                                    Width="1"
+                                    Margin="12,4"
+                                    Background="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                            <Button x:Name="EvergreenMenuButton"
+                                    MinHeight="32"
+                                    Padding="12,4"
+                                    ToolTip="Refresh the catalog or manage Evergreen data and the Workbench cache"
+                                    AutomationProperties.Name="Actions">
+                                <Button.ContextMenu>
+                                    <ContextMenu Placement="Bottom" Style="{StaticResource WorkbenchMenuShadowStyle}" />
+                                </Button.ContextMenu>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="Actions" VerticalAlignment="Center" />
+                                    <TextBlock Text="&#xE70D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                               FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
                     </WrapPanel>
                     <Grid Grid.Row="1">
                         <Grid.RowDefinitions>

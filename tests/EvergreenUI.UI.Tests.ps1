@@ -186,7 +186,7 @@ Describe 'Evergreen Workbench WPF shell' {
         }
     }
 
-    It 'groups the Apps search controls and shows the placeholder only when empty' {
+    It 'groups the Apps search controls with an icon at the right of the empty search box' {
         InModuleScope EvergreenUI {
             $window = Get-EwWorkbenchWindow
             try {
@@ -198,48 +198,74 @@ Describe 'Evergreen Workbench WPF shell' {
                 $toolbar = $window.FindName('AppsSearchToolbar')
                 $search = $window.FindName('AppSearchBox')
                 $icon = $window.FindName('AppSearchIcon')
-                $placeholder = $window.FindName('AppSearchPlaceholder')
                 $count = $window.FindName('AppCountLabel')
+                $separator = $window.FindName('AppsActionsSeparator')
                 $actions = $window.FindName('EvergreenMenuButton')
 
                 $search.ActualWidth | Should -Be 310
                 [System.Windows.Automation.AutomationProperties]::GetName($search) | Should -Be 'Search applications'
                 [System.Windows.Automation.AutomationProperties]::GetName($actions) | Should -Be 'Actions'
                 $icon.IsHitTestVisible | Should -BeFalse
-                $placeholder.IsHitTestVisible | Should -BeFalse
-                $placeholder.Visibility | Should -Be ([System.Windows.Visibility]::Visible)
-                $search.Text = 'Example'
-                $window.UpdateLayout()
-                $placeholder.Visibility | Should -Be ([System.Windows.Visibility]::Collapsed)
-                $search.Text = ''
-                $window.UpdateLayout()
-                $placeholder.Visibility | Should -Be ([System.Windows.Visibility]::Visible)
+                $search.Text | Should -BeNullOrEmpty
+                $window.FindName('AppSearchPlaceholder') | Should -BeNullOrEmpty
 
                 $searchPosition = $search.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
                 $iconPosition = $icon.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
                 $countPosition = $count.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                $separatorPosition = $separator.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
                 $actionsPosition = $actions.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
-                $iconPosition.X | Should -BeGreaterThan $searchPosition.X
-                $iconPosition.X | Should -BeLessThan ($searchPosition.X + $search.ActualWidth)
+                $iconPosition.X | Should -BeGreaterThan ($searchPosition.X + ($search.ActualWidth / 2))
+                ($iconPosition.X + $icon.ActualWidth) | Should -BeLessThan ($searchPosition.X + $search.ActualWidth)
+                $search.Padding.Right | Should -BeGreaterOrEqual ($icon.ActualWidth + 8)
                 $countPosition.X | Should -BeGreaterThan $searchPosition.X
-                $actionsPosition.X | Should -BeGreaterThan $countPosition.X
+                $separatorPosition.X | Should -BeGreaterThan ($countPosition.X + $count.ActualWidth)
+                $separator.ActualHeight | Should -BeGreaterThan 0
+                $actionsPosition.X | Should -BeGreaterThan ($separatorPosition.X + $separator.ActualWidth)
                 $actionsPosition.Y | Should -BeLessThan ($searchPosition.Y + $search.ActualHeight)
 
                 $toolbar.Measure([System.Windows.Size]::new(350, [double]::PositiveInfinity))
                 $toolbar.Arrange([System.Windows.Rect]::new(0, 0, 350, $toolbar.DesiredSize.Height))
                 $countPosition = $count.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                $separatorPosition = $separator.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                $actionsPosition = $actions.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
                 $countPosition.Y | Should -BeGreaterOrEqual $search.ActualHeight
+                $separatorPosition.Y | Should -BeGreaterOrEqual $search.ActualHeight
+                $actionsPosition.Y | Should -BeGreaterOrEqual $search.ActualHeight
+                $separatorPosition.X | Should -BeGreaterThan $countPosition.X
+                $actionsPosition.X | Should -BeGreaterThan $separatorPosition.X
 
                 $window.FontSize = 22
+                $search.Text = 'Example'
+                $null = $search.Focus()
                 $window.UpdateLayout()
                 $search.ActualHeight | Should -BeGreaterThan 32
                 $actions.ActualHeight | Should -BeGreaterThan 32
-                $search.ActualHeight | Should -BeGreaterOrEqual $placeholder.ActualHeight
+                $search.ActualHeight | Should -BeGreaterOrEqual $icon.ActualHeight
                 foreach ($mode in 'Light', 'Dark') {
                     $window.ThemeMode = [System.Windows.ThemeMode]::$mode
                     $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
                     $icon.Foreground | Should -Be $window.TryFindResource('TextFillColorSecondaryBrush')
-                    $placeholder.Foreground | Should -Be $window.TryFindResource('TextFillColorSecondaryBrush')
+                    $separator.Background | Should -Be $window.TryFindResource('SubtleFillColorSecondaryBrush')
+                    if (-not [System.Windows.SystemParameters]::HighContrast) {
+                        $clearButton = $search.Template.FindName('DeleteButton', $search)
+                        $clearButton | Should -Not -BeNullOrEmpty
+                        $clearButton.IsVisible | Should -BeTrue
+                        foreach ($fontSize in 12, 22) {
+                            $window.FontSize = $fontSize
+                            $window.UpdateLayout()
+                            $clearPosition = $clearButton.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                            $iconPosition = $icon.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                            ($clearPosition.X + $clearButton.ActualWidth) | Should -BeLessOrEqual $iconPosition.X
+                        }
+                    }
+                }
+                if (-not [System.Windows.SystemParameters]::HighContrast) {
+                    $peer = [System.Windows.Automation.Peers.ButtonAutomationPeer]::new($clearButton)
+                    $invoke = $peer.GetPattern([System.Windows.Automation.Peers.PatternInterface]::Invoke)
+                    $invoke.Invoke()
+                    $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    $search.Text | Should -BeNullOrEmpty
+                    $clearButton.IsVisible | Should -BeFalse
                 }
             }
             finally {
