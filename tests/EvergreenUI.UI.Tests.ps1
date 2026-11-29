@@ -383,12 +383,12 @@ Describe 'Evergreen Workbench WPF shell' {
         }
     }
 
-    It 'keeps the Intune connection toolbar usable at window width <Width>' -ForEach @(
-        @{ Width = 960; Wraps = $true; Account = 'a-very-long-account-name-for-testing@example.contoso.com' }
-        @{ Width = 1200; Wraps = $false; Account = 'person@example.com' }
-        @{ Width = 1600; Wraps = $false; Account = 'a-very-long-account-name-for-testing@example.contoso.com' }
+    It 'separates Intune connection and application controls at window width <Width>' -ForEach @(
+        @{ Width = 960; Account = 'a-very-long-account-name-for-testing@example.contoso.com' }
+        @{ Width = 1200; Account = 'person@example.com' }
+        @{ Width = 1600; Account = 'a-very-long-account-name-for-testing@example.contoso.com' }
     ) -Skip:$isGitHubRunner {
-        InModuleScope EvergreenUI -Parameters @{ Width = $Width; Wraps = $Wraps; Account = $Account } {
+        InModuleScope EvergreenUI -Parameters @{ Width = $Width; Account = $Account } {
             $window = Get-EwWorkbenchWindow
             try {
                 $window.Width = $Width
@@ -402,57 +402,43 @@ Describe 'Evergreen Workbench WPF shell' {
                 $window.Show()
                 $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
                 $window.UpdateLayout()
-                $toolbar = $window.FindName('IntuneConnectionToolbar')
+                $connectionToolbar = $window.FindName('IntuneConnectionToolbar')
+                $applicationToolbar = $window.FindName('IntuneApplicationToolbar')
                 $status = $window.FindName('IntuneConnectionStatusLabel')
-                $separator = $window.FindName('IntuneCompareActionsSeparator')
+                $search = $window.FindName('IntuneDefinitionSearchBox')
+                $view = $window.FindName('IntuneInventoryViewCombo')
                 $compare = $window.FindName('CompareIntuneButton')
-                $separator.Parent | Should -Be $compare.Parent
-                $separator.ActualHeight | Should -BeGreaterThan 0
+                $applicationToolbar.BorderThickness.Top | Should -BeGreaterThan 0
+                $applicationToolbar.BorderBrush | Should -Not -BeNullOrEmpty
+                $compare.Parent | Should -Be $view.Parent
+                $compare.Parent.Parent | Should -Be $applicationToolbar.Child
+                $search.Parent.Parent.Parent | Should -Be $applicationToolbar.Child
                 foreach ($name in @(
-                        'IntuneConnectionStatusLabel', 'IntuneTenantIdBox', 'UseIntuneDeviceCodeToggle',
-                        'ConnectIntuneButton', 'IntuneCompareActionsSeparator', 'CompareIntuneButton'
+                        'IntuneConnectionStatusLabel', 'IntuneTenantIdBox',
+                        'UseIntuneDeviceCodeToggle', 'ConnectIntuneButton'
                     )) {
                     $control = $window.FindName($name)
-                    $point = $control.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                    $point = $control.TranslatePoint([System.Windows.Point]::new(0, 0), $connectionToolbar)
                     $point.X | Should -BeGreaterOrEqual 0
-                    ($point.X + $control.ActualWidth) | Should -BeLessOrEqual ($toolbar.ActualWidth + 0.5)
-                    ($point.Y + $control.ActualHeight) | Should -BeLessOrEqual ($toolbar.ActualHeight + 0.5)
+                    ($point.X + $control.ActualWidth) | Should -BeLessOrEqual ($connectionToolbar.ActualWidth + 0.5)
+                    ($point.Y + $control.ActualHeight) | Should -BeLessOrEqual ($connectionToolbar.ActualHeight + 0.5)
                 }
-                $statusPoint = $status.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
-                $comparePoint = $compare.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                foreach ($name in @('IntuneDefinitionSearchBox', 'IntuneInventoryViewCombo', 'CompareIntuneButton')) {
+                    $control = $window.FindName($name)
+                    $point = $control.TranslatePoint([System.Windows.Point]::new(0, 0), $applicationToolbar)
+                    $point.X | Should -BeGreaterOrEqual 0
+                    ($point.X + $control.ActualWidth) | Should -BeLessOrEqual ($applicationToolbar.ActualWidth + 0.5)
+                    ($point.Y + $control.ActualHeight) | Should -BeLessOrEqual ($applicationToolbar.ActualHeight + 0.5)
+                }
+                $statusPoint = $status.TranslatePoint([System.Windows.Point]::new(0, 0), $connectionToolbar)
+                $searchPoint = $search.TranslatePoint([System.Windows.Point]::new(0, 0), $applicationToolbar)
                 $tenant = $window.FindName('IntuneTenantIdBox')
-                $tenantPoint = $tenant.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
-                $separatorPoint = $separator.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                $tenantPoint = $tenant.TranslatePoint([System.Windows.Point]::new(0, 0), $connectionToolbar)
                 [Math]::Abs($statusPoint.X) | Should -BeLessOrEqual 0.5
-                [Math]::Abs(($comparePoint.X + $compare.ActualWidth) - $toolbar.ActualWidth) |
-                    Should -BeLessOrEqual 0.5
-                ($separatorPoint.X + $separator.ActualWidth) | Should -BeLessThan $comparePoint.X
-                if ($Wraps) {
-                    $tenantPoint.Y | Should -BeGreaterThan $comparePoint.Y
-                    [Math]::Abs(($tenantPoint.X + $tenant.ActualWidth) - $toolbar.ActualWidth) |
-                        Should -BeLessOrEqual 0.5
-                }
-                else {
-                    [Math]::Abs(($comparePoint.Y + $compare.ActualHeight / 2) -
-                        ($statusPoint.Y + $status.ActualHeight / 2)) | Should -BeLessOrEqual 0.5
-                    $tenantPoint.X | Should -BeLessThan $comparePoint.X
-                    foreach ($action in 'Connect', 'Disconnect') {
-                        $window.FindName('ConnectIntuneButton').Content = $action
-                        $window.UpdateLayout()
-                        $previous = $tenant.Parent.Children[0]
-                        foreach ($name in 'IntuneTenantIdBox', 'UseIntuneDeviceCodeToggle', 'ConnectIntuneButton',
-                            'IntuneCompareActionsSeparator', 'CompareIntuneButton') {
-                            $control = $window.FindName($name)
-                            $left = $control.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar).X
-                            $right = $previous.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar).X +
-                                $previous.ActualWidth
-                            [Math]::Abs(($left - $right) - 12) | Should -BeLessOrEqual 0.5
-                            $previous = $control
-                        }
-                    }
-                }
+                [Math]::Abs($searchPoint.X) | Should -BeLessOrEqual 0.5
                 $null = $tenant.Focus()
-                foreach ($name in 'UseIntuneDeviceCodeToggle', 'ConnectIntuneButton', 'CompareIntuneButton') {
+                foreach ($name in 'UseIntuneDeviceCodeToggle', 'ConnectIntuneButton',
+                    'IntuneDefinitionSearchBox', 'IntuneInventoryViewCombo', 'CompareIntuneButton') {
                     $current = [System.Windows.Input.Keyboard]::FocusedElement
                     $current.MoveFocus([System.Windows.Input.TraversalRequest]::new(
                             [System.Windows.Input.FocusNavigationDirection]::Next

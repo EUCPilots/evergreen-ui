@@ -1255,14 +1255,7 @@
                                    VerticalAlignment="Center" MaxWidth="220" Margin="0,0,12,0"
                                    TextWrapping="Wrap" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
                         <!-- Reverse flow keeps wrapped action rows right-aligned. -->
-                        <WrapPanel Grid.Column="1" HorizontalAlignment="Right" FlowDirection="RightToLeft"
-                                   KeyboardNavigation.TabNavigation="Local">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" FlowDirection="LeftToRight">
-                                <Border x:Name="IntuneCompareActionsSeparator" Width="1" Margin="12,4"
-                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}" />
-                                <Button x:Name="CompareIntuneButton" Content="Compare definitions" Padding="12,4"
-                                        KeyboardNavigation.TabIndex="3" />
-                            </StackPanel>
+                        <WrapPanel Grid.Column="1" HorizontalAlignment="Right" FlowDirection="RightToLeft">
                             <Button x:Name="ConnectIntuneButton" Content="Connect" Margin="0,0,12,0"
                                     Padding="12,4" VerticalAlignment="Center" FlowDirection="LeftToRight"
                                     KeyboardNavigation.TabIndex="2" />
@@ -1283,33 +1276,42 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
-                        <DockPanel Margin="0,0,0,8">
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                <Label x:Name="IntuneInventoryViewLabel" Content="View" Target="{Binding ElementName=IntuneInventoryViewCombo}" VerticalAlignment="Center" Padding="0" Margin="0,0,8,0" />
-                                <ComboBox x:Name="IntuneInventoryViewCombo" SelectedIndex="0" Width="150" AutomationProperties.Name="Intune inventory view">
-                                    <ComboBoxItem Content="Definitions" />
-                                    <ComboBoxItem Content="Intune-only apps" />
-                                </ComboBox>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal">
-                                <Grid Width="315" MinHeight="32">
-                                    <TextBox x:Name="IntuneDefinitionSearchBox"
-                                             Padding="8,4,32,4"
-                                             VerticalContentAlignment="Center"
-                                             ToolTip="Search Intune definitions and apps"
-                                             AutomationProperties.Name="Search Intune definitions and apps" />
-                                    <TextBlock x:Name="IntuneDefinitionSearchIcon"
-                                               Text="&#xE721;"
-                                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                               FontSize="16"
-                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                               HorizontalAlignment="Right"
-                                               VerticalAlignment="Center"
-                                               Margin="0,0,10,0"
-                                               IsHitTestVisible="False" />
-                                </Grid>
-                            </StackPanel>
-                        </DockPanel>
+                        <Border x:Name="IntuneApplicationToolbar" Grid.Row="0" BorderThickness="0,1,0,0"
+                                BorderBrush="{DynamicResource SubtleFillColorSecondaryBrush}"
+                                Padding="0,8,0,0" Margin="0,0,0,8">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Label x:Name="IntuneInventoryViewLabel" Content="View" Target="{Binding ElementName=IntuneInventoryViewCombo}" VerticalAlignment="Center" Padding="0" Margin="0,0,8,0" />
+                                    <ComboBox x:Name="IntuneInventoryViewCombo" SelectedIndex="0" Width="150"
+                                              AutomationProperties.Name="Intune inventory view"
+                                              KeyboardNavigation.TabIndex="4">
+                                        <ComboBoxItem Content="Definitions" />
+                                        <ComboBoxItem Content="Intune-only apps" />
+                                    </ComboBox>
+                                    <Button x:Name="CompareIntuneButton" Content="Compare definitions" Margin="12,0,0,0"
+                                            Padding="12,4" KeyboardNavigation.TabIndex="5" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <Grid Width="315" MinHeight="32">
+                                        <TextBox x:Name="IntuneDefinitionSearchBox"
+                                                 Padding="8,4,32,4"
+                                                 VerticalContentAlignment="Center"
+                                                 ToolTip="Search Intune definitions and apps"
+                                                 AutomationProperties.Name="Search Intune definitions and apps"
+                                                 KeyboardNavigation.TabIndex="3" />
+                                        <TextBlock x:Name="IntuneDefinitionSearchIcon"
+                                                   Text="&#xE721;"
+                                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                   FontSize="16"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                   HorizontalAlignment="Right"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,10,0"
+                                                   IsHitTestVisible="False" />
+                                    </Grid>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
                         <Grid Grid.Row="1">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
