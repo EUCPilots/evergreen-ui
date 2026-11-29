@@ -61,6 +61,7 @@ Evergreen is required. `IntuneWin32App`, `Microsoft.Graph.Authentication`,
 - WPF assemblies and controls are loaded only when the UI starts.
 - XAML lives in `EvergreenUI\Resources\EvergreenWorkbench.xaml`. Private UI helpers and view event wiring live in `EvergreenUI\Private\UI\`.
 - WPF requires STA. Start long operations with `Start-EwJob`; poll snapshots through the UI dispatcher timer and update controls only on the UI thread. Never access controls from a worker runspace.
+- When implementing or changing a Workbench search box, follow the Apps search box pattern in `.github\instructions\dotnet-wpf.instructions.md`, including its XAML, event wiring, and clear-button handling.
 
 ### Navigation and Workflows
 
