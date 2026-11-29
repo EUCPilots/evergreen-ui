@@ -29,7 +29,7 @@
 - Stages install files in the downloaded artifact directory and runs local installation from that directory.
 - Preserves a downloaded installer when a definition's Source folder contains a file with the same name.
 
-## [2.0.10]
+## [2.1.0]
 
 ### High-level feature set
 
