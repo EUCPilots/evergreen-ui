@@ -383,7 +383,7 @@
                                     <Border DockPanel.Dock="Right"
                                             x:Name="AppsQueueCountBadge"
                                             Background="{DynamicResource AccentFillColorDefaultBrush}"
-                                            CornerRadius="8"
+                                            CornerRadius="12"
                                             Padding="8,4"
                                             Margin="8,0,0,0"
                                             Visibility="Collapsed">
