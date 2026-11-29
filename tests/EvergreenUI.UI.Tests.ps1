@@ -3325,6 +3325,30 @@ Import-Module -Name '$modulePath' -Force
         }
     }
 
+    It 'uses the Fluent confirmation dialog before restoring Workbench defaults' {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                Mock Confirm-EwWorkbenchAction { $false }
+                $eventArgs = [System.Windows.RoutedEventArgs]::new(
+                    [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
+                )
+
+                $state.SettingsRestoreDefaultsButton.RaiseEvent($eventArgs)
+
+                Should -Invoke Confirm-EwWorkbenchAction -Exactly 1 -ParameterFilter {
+                    $Title -eq 'Restore Workbench defaults' -and
+                    $Message -eq 'Restore all Workbench settings and UI preferences to their defaults?' -and
+                    -not $DefaultYes -and $AcceptText -eq 'Restore defaults' -and $DeclineText -eq 'Cancel'
+                }
+            }
+            finally {
+                $window.Close()
+            }
+        }
+    }
+
     It 'does not start an install job when the batch confirmation is declined' {
         InModuleScope EvergreenUI {
             $window = Get-EwWorkbenchWindow

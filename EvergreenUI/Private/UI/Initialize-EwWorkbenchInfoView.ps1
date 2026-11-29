@@ -76,14 +76,15 @@ function Initialize-EwWorkbenchInfoView {
     }
 
     $State.SettingsRestoreDefaultsButton.Add_Click({
-        $confirmed = [System.Windows.MessageBox]::Show(
-            $State.Window,
-            'Restore all Workbench settings and UI preferences to their defaults?',
-            'Restore Workbench defaults',
-            [System.Windows.MessageBoxButton]::YesNo,
-            [System.Windows.MessageBoxImage]::Warning
-        )
-        if ($confirmed -ne [System.Windows.MessageBoxResult]::Yes) {
+        $confirmed = & $State.ModuleInvoker -Name 'Confirm-EwWorkbenchAction' -Parameters @{
+            Window = $State.Window
+            Title = 'Restore Workbench defaults'
+            Message = 'Restore all Workbench settings and UI preferences to their defaults?'
+            DefaultYes = $false
+            AcceptText = 'Restore defaults'
+            DeclineText = 'Cancel'
+        }
+        if (-not $confirmed) {
             return
         }
         try {

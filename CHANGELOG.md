@@ -1,8 +1,15 @@
 # Changelog
 
+## [2.1.0]
+
+### Workbench dialogs
+
+- Updated local installation confirmations to use the themed Fluent Workbench dialog with explicit **Install** or **Cancel** actions and a safe, non-destructive default.
+- Updated architecture compatibility warnings to use the themed confirmation dialog, with clear **Install anyway** or **Cancel** actions and the same safe default.
+- Updated the Restore Workbench defaults confirmation to use the themed dialog with explicit **Restore defaults** or **Cancel** actions.
+- Improved local installation confirmation text for singular and plural package lists.
+
 ## [2.0.10]
-
-
 
 ### High-level feature set
 

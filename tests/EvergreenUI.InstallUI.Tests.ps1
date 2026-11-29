@@ -549,6 +549,63 @@ Describe 'Install architecture review in the Workbench' {
     }
 }
 
+Describe 'Install package confirmation' {
+    It 'uses the Fluent confirmation dialog with a safe default and a formatted package list' {
+        InModuleScope EvergreenUI {
+            Mock Confirm-EwWorkbenchAction { $true }
+            $definitions = @(
+                [PSCustomObject]@{ Name = 'Contoso App' }
+                [PSCustomObject]@{ Name = 'Fabrikam App' }
+            )
+
+            Confirm-EwWorkbenchInstallBatch -Window ([object]::new()) -Definition $definitions |
+                Should -BeTrue
+
+            Should -Invoke Confirm-EwWorkbenchAction -Exactly 1 -ParameterFilter {
+                $Title -eq 'Confirm local installation' -and
+                $Message -eq "Install 2 applications locally?`n`nContoso App`nFabrikam App" -and
+                -not $DefaultYes -and $AcceptText -eq 'Install' -and $DeclineText -eq 'Cancel'
+            }
+        }
+    }
+}
+
+Describe 'Install architecture confirmation' {
+    It 'uses the Fluent confirmation dialog and preserves the architecture review details' {
+        InModuleScope EvergreenUI {
+            Mock Confirm-EwWorkbenchAction { $true }
+            $review = [PSCustomObject]@{
+                Compatibility = [PSCustomObject]@{
+                    RequirementArchitecture = ''
+                    ArtifactArchitecture = ''
+                    OperatingSystemArchitecture = 'arm64'
+                    Warnings = @('The Definition has no architecture requirement.')
+                }
+                Latest = [PSCustomObject]@{
+                    Version = '3.2'
+                    URI = 'https://example.test/installer.exe'
+                }
+            }
+
+            Confirm-EwWorkbenchInstallArchitecture -Window ([object]::new()) -Name 'Contoso App' `
+                -Review $review | Should -BeTrue
+
+            Should -Invoke Confirm-EwWorkbenchAction -Exactly 1 -ParameterFilter {
+                $Title -eq 'Confirm installation architecture' -and
+                $Message -match 'Application: Contoso App' -and
+                $Message -match 'Windows architecture: arm64' -and
+                $Message -match 'Definition requirement: Missing' -and
+                $Message -match 'Artifact architecture: Unknown' -and
+                $Message -match 'Version: 3.2' -and
+                $Message -match 'https://example.test/installer.exe' -and
+                $Message -match 'The Definition has no architecture requirement.' -and
+                $Message -match 'Install this application\?' -and
+                -not $DefaultYes -and $AcceptText -eq 'Install anyway' -and $DeclineText -eq 'Cancel'
+            }
+        }
+    }
+}
+
 AfterAll {
     $env:APPDATA = $script:originalAppData
 }

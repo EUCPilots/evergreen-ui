@@ -35,13 +35,6 @@ function Confirm-EwWorkbenchInstallArchitecture {
         "`nDefinition requirement: $requirement`nArtifact architecture: $artifact" +
         "`nVersion: $($Review.Latest.Version)`nArtifact URI: $($Review.Latest.URI)" +
         "`n`n$($warnings -join "`n")`n`nInstall this application?"
-    $answer = [System.Windows.MessageBox]::Show(
-        $Window,
-        $message,
-        'Confirm installation architecture',
-        [System.Windows.MessageBoxButton]::YesNo,
-        [System.Windows.MessageBoxImage]::Warning,
-        [System.Windows.MessageBoxResult]::No
-    )
-    return $answer -eq [System.Windows.MessageBoxResult]::Yes
+    return Confirm-EwWorkbenchAction -Window $Window -Title 'Confirm installation architecture' `
+        -Message $message -DefaultYes $false -AcceptText 'Install anyway' -DeclineText 'Cancel'
 }

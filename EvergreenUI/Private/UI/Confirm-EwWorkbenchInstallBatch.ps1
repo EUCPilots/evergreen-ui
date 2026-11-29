@@ -14,14 +14,8 @@ function Confirm-EwWorkbenchInstallBatch {
     )
 
     $applicationNames = @($Definition | ForEach-Object { [string]$_.Name })
-    $message = "Install $($applicationNames.Count) selected application(s)?`n`n$($applicationNames -join "`n")"
-    $answer = [System.Windows.MessageBox]::Show(
-        $Window,
-        $message,
-        'Confirm local installation',
-        [System.Windows.MessageBoxButton]::YesNo,
-        [System.Windows.MessageBoxImage]::Warning,
-        [System.Windows.MessageBoxResult]::No
-    )
-    return $answer -eq [System.Windows.MessageBoxResult]::Yes
+    $applicationLabel = if ($applicationNames.Count -eq 1) { 'application' } else { 'applications' }
+    $message = "Install $($applicationNames.Count) $applicationLabel locally?`n`n$($applicationNames -join "`n")"
+    return Confirm-EwWorkbenchAction -Window $Window -Title 'Confirm local installation' `
+        -Message $message -DefaultYes $false -AcceptText 'Install' -DeclineText 'Cancel'
 }
