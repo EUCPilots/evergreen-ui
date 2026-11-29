@@ -163,7 +163,7 @@ Describe 'Evergreen Workbench WPF shell' {
                         'BrowseDownloadFolderButton', 'BrowseLibraryFolderButton',
                         'OpenDownloadFolderButton', 'OpenLibraryFolderButton', 'AboutDependenciesListView',
                         'RefreshAboutDependenciesButton', 'AboutProjectLink', 'AboutLicenseLink',
-                        'AppSearchBox', 'AppCountLabel', 'AppsListView', 'ArtifactsGrid', 'ExportArtifactsButton',
+                        'AppSearchIcon', 'AppSearchBox', 'AppCountLabel', 'AppsListView', 'ArtifactsGrid', 'ExportArtifactsButton',
                         'DownloadQueueListView', 'LibraryListView', 'LibraryVersionsListView',
                         'PackageDefinitionsListView', 'InstallDefinitionsListView',
                         'LoadPackageDefinitionsButton', 'UpdatePackageDefinitionsButton',
@@ -179,6 +179,119 @@ Describe 'Evergreen Workbench WPF shell' {
                 }
 
                 $window.ThemeMode.ToString() | Should -Be 'System'
+            }
+            finally {
+                $window.Close()
+            }
+        }
+    }
+
+    It 'groups the Apps search controls and shows the placeholder only when empty' {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $window.WindowStartupLocation = 'Manual'
+                $window.Left = -10000
+                $window.Top = -10000
+                $window.Show()
+                $window.UpdateLayout()
+                $toolbar = $window.FindName('AppsSearchToolbar')
+                $search = $window.FindName('AppSearchBox')
+                $icon = $window.FindName('AppSearchIcon')
+                $placeholder = $window.FindName('AppSearchPlaceholder')
+                $count = $window.FindName('AppCountLabel')
+                $actions = $window.FindName('EvergreenMenuButton')
+
+                $search.ActualWidth | Should -Be 310
+                [System.Windows.Automation.AutomationProperties]::GetName($search) | Should -Be 'Search applications'
+                [System.Windows.Automation.AutomationProperties]::GetName($actions) | Should -Be 'Actions'
+                $icon.IsHitTestVisible | Should -BeFalse
+                $placeholder.IsHitTestVisible | Should -BeFalse
+                $placeholder.Visibility | Should -Be ([System.Windows.Visibility]::Visible)
+                $search.Text = 'Example'
+                $window.UpdateLayout()
+                $placeholder.Visibility | Should -Be ([System.Windows.Visibility]::Collapsed)
+                $search.Text = ''
+                $window.UpdateLayout()
+                $placeholder.Visibility | Should -Be ([System.Windows.Visibility]::Visible)
+
+                $searchPosition = $search.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                $iconPosition = $icon.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                $countPosition = $count.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                $actionsPosition = $actions.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                $iconPosition.X | Should -BeGreaterThan $searchPosition.X
+                $iconPosition.X | Should -BeLessThan ($searchPosition.X + $search.ActualWidth)
+                $countPosition.X | Should -BeGreaterThan $searchPosition.X
+                $actionsPosition.X | Should -BeGreaterThan $countPosition.X
+                $actionsPosition.Y | Should -BeLessThan ($searchPosition.Y + $search.ActualHeight)
+
+                $toolbar.Measure([System.Windows.Size]::new(350, [double]::PositiveInfinity))
+                $toolbar.Arrange([System.Windows.Rect]::new(0, 0, 350, $toolbar.DesiredSize.Height))
+                $countPosition = $count.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                $countPosition.Y | Should -BeGreaterOrEqual $search.ActualHeight
+
+                $window.FontSize = 22
+                $window.UpdateLayout()
+                $search.ActualHeight | Should -BeGreaterThan 32
+                $actions.ActualHeight | Should -BeGreaterThan 32
+                $search.ActualHeight | Should -BeGreaterOrEqual $placeholder.ActualHeight
+                foreach ($mode in 'Light', 'Dark') {
+                    $window.ThemeMode = [System.Windows.ThemeMode]::$mode
+                    $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    $icon.Foreground | Should -Be $window.TryFindResource('TextFillColorSecondaryBrush')
+                    $placeholder.Foreground | Should -Be $window.TryFindResource('TextFillColorSecondaryBrush')
+                }
+            }
+            finally {
+                $window.Close()
+            }
+        }
+    }
+
+    It 'disables menu shadows for high contrast and the system shadow setting' {
+        InModuleScope EvergreenUI {
+            $xamlPath = Join-Path -Path (Split-Path -Path $script:ewModulePath -Parent) -ChildPath 'Resources\EvergreenWorkbench.xaml'
+            [xml]$xaml = Get-Content -LiteralPath $xamlPath -Raw
+            $namespaces = [System.Xml.XmlNamespaceManager]::new($xaml.NameTable)
+            $namespaces.AddNamespace('wpf', 'http://schemas.microsoft.com/winfx/2006/xaml/presentation')
+            $namespaces.AddNamespace('x', 'http://schemas.microsoft.com/winfx/2006/xaml')
+            foreach ($setting in 'HighContrast', 'DropShadow') {
+                $trigger = $xaml.SelectSingleNode(
+                    "//wpf:Style[@x:Key='WorkbenchMenuShadowStyle']//wpf:DataTrigger[@Binding='{Binding Path=(SystemParameters.$setting)}']",
+                    $namespaces
+                )
+                $trigger | Should -Not -BeNullOrEmpty
+                $trigger.SetAttribute('Binding', "{Binding Test$setting}")
+            }
+            $window = [System.Windows.Markup.XamlReader]::Parse($xaml.OuterXml)
+            try {
+                $window.WindowStartupLocation = 'Manual'
+                $window.Left = -10000
+                $window.Top = -10000
+                $window.Show()
+                foreach ($name in 'EvergreenMenuButton', 'ShowArtifactColumnsButton') {
+                    $button = $window.FindName($name)
+                    $menu = $button.ContextMenu
+                    $menu.PlacementTarget = $button
+                    $menu.IsOpen = $true
+                    foreach ($case in @(
+                            @{ HighContrast = $false; DropShadow = $true; ExpectShadow = $true }
+                            @{ HighContrast = $true; DropShadow = $true; ExpectShadow = $false }
+                            @{ HighContrast = $false; DropShadow = $false; ExpectShadow = $false }
+                        )) {
+                        $menu.DataContext = [PSCustomObject]@{ TestHighContrast = $case.HighContrast; TestDropShadow = $case.DropShadow }
+                        $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                        if ($case.ExpectShadow) {
+                            $menu.Effect | Should -BeOfType ([System.Windows.Media.Effects.DropShadowEffect])
+                            $menu.Margin.Left | Should -BeGreaterThan 0
+                        }
+                        else {
+                            $menu.Effect | Should -BeNullOrEmpty
+                            $menu.Margin.Left | Should -Be 0
+                        }
+                    }
+                    $menu.IsOpen = $false
+                }
             }
             finally {
                 $window.Close()
@@ -936,6 +1049,7 @@ Describe 'Evergreen Workbench WPF shell' {
                     $button.IsEnabled | Should -BeTrue
                     [System.Windows.Automation.AutomationProperties]::GetName($button) |
                         Should -Be 'Show or hide artifact columns'
+                    $button.Content.Children[1].Text | Should -Be $state.EvergreenMenuButton.Content.Children[1].Text
                     @($state.ArtifactsGrid.Items).Count | Should -Be 0
                     $menu = $button.ContextMenu
                     $menu.Items.Count | Should -Be 0

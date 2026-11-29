@@ -79,8 +79,7 @@ function Initialize-EwWorkbenchView {
     }.GetNewClosure()
     $State.ArtifactControlsGrid.Add_SizeChanged({ & $updateArtifactControlsLayout }.GetNewClosure())
     $State.ArtifactActionsPanel.Add_SizeChanged({ & $updateArtifactControlsLayout }.GetNewClosure())
-    $State.EvergreenMenu = [System.Windows.Controls.ContextMenu]::new()
-    $State.EvergreenMenu.Placement = [System.Windows.Controls.Primitives.PlacementMode]::Bottom
+    $State.EvergreenMenu = $State.EvergreenMenuButton.ContextMenu
     $State.EvergreenMenu.PlacementTarget = $State.EvergreenMenuButton
     $State.RefreshAppsButton = [System.Windows.Controls.MenuItem]::new()
     $State.RefreshAppsButton.Header = 'Refresh catalog'

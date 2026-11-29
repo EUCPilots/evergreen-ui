@@ -11,6 +11,25 @@
         ThemeMode="System"
         Background="{DynamicResource ApplicationBackgroundBrush}">
     <Window.Resources>
+        <Style x:Key="WorkbenchMenuShadowStyle" TargetType="{x:Type ContextMenu}"
+               BasedOn="{StaticResource DefaultContextMenuStyle}">
+            <Setter Property="Margin" Value="16,16,16,22" />
+            <Setter Property="Effect">
+                <Setter.Value>
+                    <DropShadowEffect BlurRadius="20" Direction="270" Opacity="0.25" ShadowDepth="6" />
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True">
+                    <Setter Property="Margin" Value="0" />
+                    <Setter Property="Effect" Value="{x:Null}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Path=(SystemParameters.DropShadow)}" Value="False">
+                    <Setter Property="Margin" Value="0" />
+                    <Setter Property="Effect" Value="{x:Null}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
         <Style x:Key="WorkbenchGridTextStyle"
                TargetType="{x:Type TextBlock}"
                BasedOn="{x:Static DataGridTextColumn.DefaultElementStyle}">
@@ -487,30 +506,61 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <Grid Grid.Row="0" Margin="0,0,0,12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBox x:Name="AppSearchBox"
-                                 MinWidth="220"
-                                 Height="32"
-                                 VerticalContentAlignment="Center"
-                                 Margin="0,0,12,0"
-                                 ToolTip="Search the application catalog"
-                                 AutomationProperties.Name="Search applications" />
+                    <WrapPanel x:Name="AppsSearchToolbar" Grid.Row="0" Margin="0,0,0,12">
+                        <Grid Width="315" MinHeight="32" Margin="0,0,12,4">
+                            <TextBox x:Name="AppSearchBox"
+                                     Padding="32,4,8,4"
+                                     VerticalContentAlignment="Center"
+                                     ToolTip="Search the application catalog"
+                                     AutomationProperties.Name="Search applications" />
+                            <TextBlock x:Name="AppSearchIcon"
+                                       Text="&#xE721;"
+                                       FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                       FontSize="16"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                       HorizontalAlignment="Left"
+                                       VerticalAlignment="Center"
+                                       Margin="10,0,0,0"
+                                       IsHitTestVisible="False" />
+                            <TextBlock x:Name="AppSearchPlaceholder"
+                                       Text="Search applications"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                       VerticalAlignment="Center"
+                                       Margin="32,0,8,0"
+                                       IsHitTestVisible="False">
+                                <TextBlock.Style>
+                                    <Style TargetType="{x:Type TextBlock}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Text, ElementName=AppSearchBox}" Value="">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
                         <TextBlock x:Name="AppCountLabel"
-                                   Grid.Column="1"
                                    Text="0 applications"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                    VerticalAlignment="Center"
-                                   Margin="0,0,12,0" />
+                                   Margin="0,0,12,4" />
                         <Button x:Name="EvergreenMenuButton"
-                                Grid.Column="2"
-                                Content="Actions..."
+                                MinHeight="32"
+                                Margin="0,0,0,4"
                                 Padding="12,4"
-                                ToolTip="Refresh the catalog or manage Evergreen data and the Workbench cache" />
-                    </Grid>
+                                ToolTip="Refresh the catalog or manage Evergreen data and the Workbench cache"
+                                AutomationProperties.Name="Actions">
+                            <Button.ContextMenu>
+                                <ContextMenu Placement="Bottom" Style="{StaticResource WorkbenchMenuShadowStyle}" />
+                            </Button.ContextMenu>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Actions" VerticalAlignment="Center" />
+                                <TextBlock Text="&#xE70D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                           FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </WrapPanel>
                     <Grid Grid.Row="1">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="*" />
@@ -610,12 +660,16 @@
                                             ToolTip="Export displayed artifacts and visible columns to CSV"
                                             AutomationProperties.Name="Export artifacts to CSV" />
                                     <Button x:Name="ShowArtifactColumnsButton"
-                                            Content="Columns"
                                             ToolTip="Show or hide artifact columns. Version and URI are always visible."
                                             AutomationProperties.Name="Show or hide artifact columns">
                                         <Button.ContextMenu>
-                                            <ContextMenu Placement="Bottom" />
+                                            <ContextMenu Placement="Bottom" Style="{StaticResource WorkbenchMenuShadowStyle}" />
                                         </Button.ContextMenu>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="Columns" VerticalAlignment="Center" />
+                                            <TextBlock Text="&#xE70D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                       FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
                                     </Button>
                                 </WrapPanel>
                             </Grid>
