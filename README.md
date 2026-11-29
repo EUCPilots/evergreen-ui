@@ -61,8 +61,9 @@ columns appear first, followed by app-specific properties, with **URI** last.
 Missing values are blank. In Apps, open **Columns** above the artifacts grid
 to show or hide optional columns. **Version** and **URI** cannot be hidden
 when present. Column choices apply
-across applications and are remembered between sessions. Select **Export to CSV**
-to save the filtered artifact rows and visible columns in their current order.
+across applications and are remembered between sessions. Open **Export** and select
+**Export to CSV** to save the filtered artifact rows and visible columns in their
+current order, or **Export to Clipboard** to copy the same data as CSV text.
 
 Use `Start-EwJob -NoModuleImport` for work that does not need Workbench
 commands. A reused worker may still contain modules loaded by earlier jobs.

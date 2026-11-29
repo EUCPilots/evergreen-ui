@@ -679,11 +679,22 @@
                                             Background="{DynamicResource ControlStrokeColorDefaultBrush}"
                                             VerticalAlignment="Center" />
                                     <Button x:Name="ExportArtifactsButton"
-                                            Content="Export to CSV"
                                             IsEnabled="{Binding HasItems, ElementName=ArtifactsGrid, FallbackValue=False}"
-                                            ToolTip="Export displayed artifacts and visible columns to CSV"
+                                            ToolTip="Export displayed artifacts and visible columns"
                                             Padding="12,4"
-                                            AutomationProperties.Name="Export artifacts to CSV" />
+                                            AutomationProperties.Name="Export artifacts">
+                                        <Button.ContextMenu>
+                                            <ContextMenu Placement="Bottom" Style="{StaticResource WorkbenchMenuShadowStyle}">
+                                                <MenuItem Header="Export to CSV" />
+                                                <MenuItem Header="Export to Clipboard" />
+                                            </ContextMenu>
+                                        </Button.ContextMenu>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="Export" VerticalAlignment="Center" />
+                                            <TextBlock Text="&#xE70D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                       FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
                                 </WrapPanel>
                             </Grid>
                             <DataGrid x:Name="ArtifactsGrid"

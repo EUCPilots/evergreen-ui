@@ -233,7 +233,12 @@ function Initialize-EwWorkbenchView {
             }
         }
     }.GetNewClosure())
+    $exportMenu = $State.ExportArtifactsButton.ContextMenu
+    $exportMenu.PlacementTarget = $State.ExportArtifactsButton
     $State.ExportArtifactsButton.Add_Click({
+        $exportMenu.IsOpen = $true
+    }.GetNewClosure())
+    $exportMenu.Items[0].Add_Click({
         try {
             & $State.ModuleInvoker -Name 'Invoke-EwWorkbenchArtifactExport' -Parameters @{ State = $State }
         }
@@ -241,6 +246,18 @@ function Initialize-EwWorkbenchView {
             & $State.ModuleInvoker -Name 'Write-EwWorkbenchLog' -Parameters @{
                 State = $State
                 Message = "Could not export artifacts: $($_.Exception.Message)"
+                Level = 'Error'
+            }
+        }
+    }.GetNewClosure())
+    $exportMenu.Items[1].Add_Click({
+        try {
+            & $State.ModuleInvoker -Name 'Invoke-EwWorkbenchArtifactExport' -Parameters @{ State = $State; Clipboard = $true }
+        }
+        catch {
+            & $State.ModuleInvoker -Name 'Write-EwWorkbenchLog' -Parameters @{
+                State = $State
+                Message = "Could not export artifacts to clipboard: $($_.Exception.Message)"
                 Level = 'Error'
             }
         }

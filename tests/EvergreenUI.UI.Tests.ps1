@@ -1502,10 +1502,15 @@ Describe 'Evergreen Workbench WPF shell' {
                     $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
                     $state.ExportArtifactsButton.IsEnabled | Should -BeFalse
                     [System.Windows.Automation.AutomationProperties]::GetName($state.ExportArtifactsButton) |
-                        Should -Be 'Export artifacts to CSV'
+                        Should -Be 'Export artifacts'
+                    @($state.ExportArtifactsButton.ContextMenu.Items | ForEach-Object Header) |
+                        Should -Be @('Export to CSV', 'Export to Clipboard')
                     Mock New-EwWorkbenchArtifactExportDialog {}
+                    Mock Write-EwWorkbenchClipboardText {}
                     Invoke-EwWorkbenchArtifactExport -State $state
+                    Invoke-EwWorkbenchArtifactExport -State $state -Clipboard
                     Should -Invoke New-EwWorkbenchArtifactExportDialog -Exactly 0
+                    Should -Invoke Write-EwWorkbenchClipboardText -Exactly 0
                     $state.ActivityLog.Text | Should -Match 'There are no artifacts to export'
 
                     $state.AllArtifacts = @(
@@ -1514,6 +1519,12 @@ Describe 'Evergreen Workbench WPF shell' {
                     )
                     Invoke-EwWorkbenchArtifactList -State $state -RebuildFilters
                     $state.ExportArtifactsButton.IsEnabled | Should -BeTrue
+                    $state.ExportArtifactsButton.RaiseEvent([System.Windows.RoutedEventArgs]::new(
+                        [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
+                    ))
+                    $state.ExportArtifactsButton.ContextMenu.IsOpen | Should -BeTrue
+                    $state.ExportArtifactsButton.ContextMenu.PlacementTarget | Should -Be $state.ExportArtifactsButton
+                    $state.ExportArtifactsButton.ContextMenu.IsOpen = $false
                     ($state.ArtifactFilterControls['Architecture'].CheckBoxes | Where-Object Tag -eq 'x64').IsChecked = $true
                     ($state.ArtifactFilterControls['Channel'].CheckBoxes | Where-Object Tag -eq 'Preview').IsChecked = $true
                     $state.ArtifactsGrid.Items.Count | Should -Be 0
@@ -1564,8 +1575,8 @@ Describe 'Evergreen Workbench WPF shell' {
                     }
                     Mock New-EwWorkbenchArtifactExportDialog { $script:artifactExportDialog }
                     Set-Content -LiteralPath $CsvPath -Value 'previous contents'
-                    $state.ExportArtifactsButton.RaiseEvent([System.Windows.RoutedEventArgs]::new(
-                        [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
+                    $state.ExportArtifactsButton.ContextMenu.Items[0].RaiseEvent([System.Windows.RoutedEventArgs]::new(
+                        [System.Windows.Controls.MenuItem]::ClickEvent
                     ))
 
                     $script:artifactExportDialog.Owner | Should -Be $window
@@ -1607,8 +1618,8 @@ Describe 'Evergreen Workbench WPF shell' {
                     $script:artifactExportDialog | Add-Member -MemberType ScriptMethod -Name ShowDialog -Value { param($Owner) return $false }
                     Mock New-EwWorkbenchArtifactExportDialog { $script:artifactExportDialog }
                     Set-Content -LiteralPath $CsvPath -Value 'previous contents'
-                    $state.ExportArtifactsButton.RaiseEvent([System.Windows.RoutedEventArgs]::new(
-                        [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
+                    $state.ExportArtifactsButton.ContextMenu.Items[0].RaiseEvent([System.Windows.RoutedEventArgs]::new(
+                        [System.Windows.Controls.MenuItem]::ClickEvent
                     ))
                     Should -Invoke New-EwWorkbenchArtifactExportDialog -Exactly 1
                     (Get-Content -LiteralPath $CsvPath -Raw).Trim() | Should -BeExactly 'previous contents'
@@ -1632,21 +1643,86 @@ Describe 'Evergreen Workbench WPF shell' {
                     $script:artifactExportDialog = [PSCustomObject]@{ FileName = $CsvPath }
                     $script:artifactExportDialog | Add-Member -MemberType ScriptMethod -Name ShowDialog -Value { param($Owner) return $true }
                     Mock New-EwWorkbenchArtifactExportDialog { $script:artifactExportDialog }
-                    $click = [System.Windows.RoutedEventArgs]::new([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent)
-                    $state.ExportArtifactsButton.RaiseEvent($click)
+                    $click = [System.Windows.RoutedEventArgs]::new([System.Windows.Controls.MenuItem]::ClickEvent)
+                    $state.ExportArtifactsButton.ContextMenu.Items[0].RaiseEvent($click)
                     $state.ActivityLog.Text | Should -Match 'Could not export artifacts:'
                     $state.ActivityLog.Text | Should -Not -Match 'Exported .* artifacts'
                     $state.StatusLabel.Tag | Should -Be 'Error'
                     Test-Path -LiteralPath $CsvPath | Should -BeFalse
 
                     Mock New-EwWorkbenchArtifactExportDialog { throw 'save dialog failed' }
-                    $state.ExportArtifactsButton.RaiseEvent($click)
+                    $state.ExportArtifactsButton.ContextMenu.Items[0].RaiseEvent($click)
                     $state.ActivityLog.Text | Should -Match 'Could not export artifacts: save dialog failed'
                 }
                 finally {
                     $script:artifactExportDialog = $null
                     $window.Close()
                 }
+            }
+        }
+
+        It 'copies the filtered sorted grid and visible columns as CSV text' {
+            InModuleScope EvergreenUI {
+                $window = Get-EwWorkbenchWindow
+                try {
+                    $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                    $richValue = "caf$([char]0x00e9), `"quoted`"`nnext line"
+                    $state.AllArtifacts = @(
+                        [PSCustomObject]@{ Version = '2'; Architecture = 'x64'; Channel = 'Stable'; Release = $richValue; URI = 'https://example.test/two.exe' }
+                        [PSCustomObject]@{ Version = '1'; Architecture = 'x64'; Channel = 'Preview'; Release = $null; URI = 'https://example.test/one.exe' }
+                        [PSCustomObject]@{ Version = '3'; Architecture = 'x86'; Channel = 'Stable'; Release = $null; URI = 'https://example.test/three.exe' }
+                    )
+                    Invoke-EwWorkbenchArtifactList -State $state -RebuildFilters
+                    ($state.ArtifactFilterControls['Architecture'].CheckBoxes | Where-Object Tag -eq 'x64').IsChecked = $true
+                    $state.ArtifactsGrid.Items.SortDescriptions.Add([System.ComponentModel.SortDescription]::new(
+                        'Version', [System.ComponentModel.ListSortDirection]::Ascending
+                    ))
+                    $state.ArtifactsGrid.SelectedIndex = 0
+                    ($state.ArtifactsGrid.Columns | Where-Object Header -eq 'URI').DisplayIndex = 0
+                    $channelItem = $state.ShowArtifactColumnsButton.ContextMenu.Items | Where-Object Header -eq 'Channel'
+                    $channelItem.IsChecked = $false
+                    $channelItem.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.MenuItem]::ClickEvent))
+                    $script:clipboardCsv = $null
+                    Mock Write-EwWorkbenchClipboardText { $script:clipboardCsv = $Text }
+                    Mock New-EwWorkbenchArtifactExportDialog {}
+
+                    $state.ExportArtifactsButton.ContextMenu.Items[1].RaiseEvent([System.Windows.RoutedEventArgs]::new(
+                        [System.Windows.Controls.MenuItem]::ClickEvent
+                    ))
+
+                    Should -Invoke Write-EwWorkbenchClipboardText -Exactly 1
+                    Should -Invoke New-EwWorkbenchArtifactExportDialog -Exactly 0
+                    $csv = @($script:clipboardCsv | ConvertFrom-Csv)
+                    $csv.Count | Should -Be 2
+                    @($csv[0].PSObject.Properties.Name) | Should -Be @('URI', 'Version', 'Architecture', 'Release')
+                    @($csv.Version) | Should -Be @('1', '2')
+                    $csv[0].Release | Should -Be ''
+                    $csv[1].Release | Should -BeExactly $richValue
+                    $state.ActivityLog.Text | Should -Match 'Exported 2 artifacts to clipboard'
+                }
+                finally {
+                    $script:clipboardCsv = $null
+                    $window.Close()
+                }
+            }
+        }
+
+        It 'reports clipboard failures without claiming a successful export' {
+            InModuleScope EvergreenUI {
+                $window = Get-EwWorkbenchWindow
+                try {
+                    $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                    $state.AllArtifacts = @([PSCustomObject]@{ Version = '1'; URI = 'https://example.test/a.exe' })
+                    Invoke-EwWorkbenchArtifactList -State $state -RebuildFilters
+                    Mock Write-EwWorkbenchClipboardText { throw 'clipboard unavailable' }
+                    $state.ExportArtifactsButton.ContextMenu.Items[1].RaiseEvent([System.Windows.RoutedEventArgs]::new(
+                        [System.Windows.Controls.MenuItem]::ClickEvent
+                    ))
+                    $state.ActivityLog.Text | Should -Match 'Could not export artifacts to clipboard: clipboard unavailable'
+                    $state.ActivityLog.Text | Should -Not -Match 'Exported .* artifacts to clipboard'
+                    $state.StatusLabel.Tag | Should -Be 'Error'
+                }
+                finally { $window.Close() }
             }
         }
     }
