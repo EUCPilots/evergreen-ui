@@ -270,10 +270,10 @@ Describe 'Packages tabs and local detection freshness' {
                 )) {
                 [System.Windows.Controls.Grid]::GetRow($button) | Should -Be 0
             }
-            [System.Windows.Controls.Grid]::GetColumn($state.BrowseIntuneDefinitionsButton) | Should -Be 1
-            [System.Windows.Controls.Grid]::GetColumn($state.SaveIntuneDefinitionsPathButton) | Should -Be 2
-            [System.Windows.Controls.Grid]::GetColumn($state.LoadPackageDefinitionsButton) | Should -Be 3
-            [System.Windows.Controls.Grid]::GetColumn($state.UpdatePackageDefinitionsButton) | Should -Be 4
+            [System.Windows.Controls.Grid]::GetColumn($state.BrowseIntuneDefinitionsButton) | Should -Be 4
+            [System.Windows.Controls.Grid]::GetColumn($state.SaveIntuneDefinitionsPathButton) | Should -Be 5
+            [System.Windows.Controls.Grid]::GetColumn($state.LoadPackageDefinitionsButton) | Should -Be 6
+            [System.Windows.Controls.Grid]::GetColumn($state.UpdatePackageDefinitionsButton) | Should -Be 8
             $state.NavIntune | Should -Not -BeNullOrEmpty
             $state.NavNerdio | Should -Not -BeNullOrEmpty
             $state.UiStateReady = $false
@@ -284,6 +284,166 @@ Describe 'Packages tabs and local detection freshness' {
             $state.Settings.StartupView | Should -Be 'Packages'
             Should -Invoke Set-EwSetting -Exactly 0
             Should -Invoke Invoke-EwWorkbenchJob -Exactly 1 -ParameterFilter { $Kind -eq 'InstallDefinitions' }
+        }
+    }
+
+    It 'filters Definitions by name without changing the loaded collection or stale status' {
+        InModuleScope EvergreenUI {
+            $state = $script:packagesState
+            Show-EwWorkbenchView -State $state -View 'Packages'
+            $state.PackageDefinitionsSearchBox.Text = 'RETAIN'
+            $script:jobOutput = @([PSCustomObject]@{
+                Items = @(
+                    [PSCustomObject]@{ Name = 'Retained'; Status = 'Valid' }
+                    [PSCustomObject]@{ Name = 'Removed'; Status = 'Invalid' }
+                )
+            })
+            Invoke-EwWorkbenchJobMonitor -State $state
+            @($state.PackageDefinitionsListView.Items | ForEach-Object Name) | Should -Be @('Retained')
+            $state.PackageDefinitions.Count | Should -Be 2
+            $state.PackageDefinitionsCountLabel.Text | Should -Be '1 definitions (1 valid)'
+            $state.PackageDefinitionsSearchBox.Text = 'missing'
+            $state.PackageDefinitionsListView.Items.Count | Should -Be 0
+            $state.PackageDefinitionsSearchBox.Text = ' '
+            $state.PackageDefinitionsListView.Items.Count | Should -Be 2
+            $state.PackageDefinitionsCountLabel.Text | Should -Be '2 definitions (1 valid)'
+            $state.IntuneDefinitionsPathBox.Text = 'C:\Changed'
+            $state.PackageDefinitionsSearchBox.Text = 'retain'
+            $state.PackageDefinitionsCountLabel.Text | Should -Be 'Definitions need refresh'
+        }
+    }
+
+    It 'combines Install search with compatibility filtering and retains it after reload' {
+        InModuleScope EvergreenUI {
+            $state = $script:packagesState
+            $state.InstallTab.IsSelected = $true
+            $state.InstallDefinitionsSearchBox.Text = 'retain'
+            $blocked = [PSCustomObject]@{
+                Name = 'Retained blocked'; DefinitionPath = 'C:\Definitions\Blocked\App.json'
+                DefinitionValid = 'Yes'; ArchitectureAssessment = 'Blocked'
+            }
+            $script:jobOutput = @($script:rows[0], $script:rows[1], $blocked)
+            Invoke-EwWorkbenchJobMonitor -State $state
+            $state.InstallDefinitions.Count | Should -Be 3
+            $state.InstallDefinitionsListView.Items.Count | Should -Be 2
+            $state.InstallDefinitionsCountLabel.Text | Should -Be '2 definitions (2 valid)'
+            $state.HideIncompatibleInstallToggle.IsChecked = $true
+            @($state.InstallDefinitionsListView.Items | ForEach-Object Name) | Should -Be @('Retained')
+            $state.InstallDefinitionsCountLabel.Text | Should -Be '1 definitions (1 valid)'
+            $state.InstallDefinitionsListView.SelectedItem = $script:rows[0]
+            $state.InstallDefinitionsSearchBox.Text = 'removed'
+            $state.InstallDefinitionsListView.SelectedItems.Count | Should -Be 0
+            $state.InstallSelectedPackagesButton.IsEnabled | Should -BeFalse
+            $state.InstallDefinitionsSearchBox.Text = ''
+            $state.InstallDefinitionsListView.Items.Count | Should -Be 2
+            $state.HideIncompatibleInstallToggle.IsChecked = $false
+            $state.InstallDefinitionsListView.Items.Count | Should -Be 3
+        }
+    }
+
+    It 'places accessible search boxes before the folder and Install count with a usable clear button' {
+        InModuleScope EvergreenUI {
+            $state = $script:packagesState
+            $window = $script:packagesWindow
+            $window.WindowStartupLocation = 'Manual'
+            $window.Left = -10000
+            $window.Top = -10000
+            $window.Width = 960
+            Show-EwWorkbenchView -State $state -View 'Packages'
+            $window.Show()
+            foreach ($case in @(
+                    @{ Tab = $state.DefinitionsTab; Search = $state.PackageDefinitionsSearchBox; Icon = 'PackageDefinitionsSearchIcon'; Next = $state.IntuneDefinitionsPathBox; Name = 'Search package definitions' }
+                    @{ Tab = $state.InstallTab; Search = $state.InstallDefinitionsSearchBox; Icon = 'InstallDefinitionsSearchIcon'; Next = $state.InstallDefinitionsCountLabel; Name = 'Search local install definitions' }
+                )) {
+                $case.Tab.IsSelected = $true
+                $window.UpdateLayout()
+                $search = $case.Search
+                $icon = $window.FindName($case.Icon)
+                $search.Parent.Width | Should -Be 315
+                $search.ActualWidth | Should -BeGreaterThan 300
+                [System.Windows.Automation.AutomationProperties]::GetName($search) | Should -Be $case.Name
+                $icon.IsHitTestVisible | Should -BeFalse
+                $search.Text | Should -BeNullOrEmpty
+                $searchPosition = $search.TranslatePoint([System.Windows.Point]::new(0, 0), $window)
+                $nextPosition = $case.Next.TranslatePoint([System.Windows.Point]::new(0, 0), $window)
+                $nextPosition.X | Should -BeGreaterThan $searchPosition.X
+                $case.Next.ActualWidth | Should -BeGreaterThan 0
+                if ($case.Tab -eq $state.DefinitionsTab) {
+                    $case.Next.ActualWidth | Should -BeGreaterOrEqual 80
+                    $label = $window.FindName('PackageDefinitionsFolderLabel')
+                    $label.Target | Should -Be $case.Next
+                    $labelPosition = $label.TranslatePoint([System.Windows.Point]::new(0, 0), $window)
+                    $separator = $window.FindName('PackageDefinitionsSeparator')
+                    $separatorPosition = $separator.TranslatePoint([System.Windows.Point]::new(0, 0), $window)
+                    $separatorPosition.X | Should -BeGreaterThan ($searchPosition.X + $search.ActualWidth)
+                    $labelPosition.X | Should -BeGreaterThan ($separatorPosition.X + $separator.ActualWidth)
+                    $separator.ActualHeight | Should -BeGreaterThan 0
+                    ($labelPosition.X - ($searchPosition.X + $search.ActualWidth)) | Should -BeGreaterOrEqual 12
+                    ($nextPosition.X - ($labelPosition.X + $label.ActualWidth)) | Should -BeGreaterOrEqual 8
+                    [Math]::Abs(($labelPosition.Y + $label.ActualHeight / 2) - ($nextPosition.Y + $case.Next.ActualHeight / 2)) | Should -BeLessThan 1
+                }
+                else {
+                    $actionSeparator = $window.FindName('InstallActionsSeparator')
+                    $separatorPosition = $actionSeparator.TranslatePoint([System.Windows.Point]::new(0, 0), $window)
+                    $resolvePosition = $state.ResolveInstallVersionsButton.TranslatePoint([System.Windows.Point]::new(0, 0), $window)
+                    $installPosition = $state.InstallSelectedPackagesButton.TranslatePoint([System.Windows.Point]::new(0, 0), $window)
+                    $separatorPosition.X | Should -BeGreaterThan ($resolvePosition.X + $state.ResolveInstallVersionsButton.ActualWidth)
+                    $installPosition.X | Should -BeGreaterThan ($separatorPosition.X + $actionSeparator.ActualWidth)
+                    $actionSeparator.ActualHeight | Should -BeGreaterThan 0
+                }
+                $search.Text = 'Example'
+                $null = $search.Focus()
+                foreach ($mode in 'Light', 'Dark') {
+                    $window.ThemeMode = [System.Windows.ThemeMode]::$mode
+                    $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    $icon.Foreground | Should -Be $window.TryFindResource('TextFillColorSecondaryBrush')
+                    if ($case.Tab -eq $state.DefinitionsTab) {
+                        $separator.Background | Should -Be $window.TryFindResource('ControlStrokeColorDefaultBrush')
+                    }
+                    else {
+                        $actionSeparator.Background | Should -Be $window.TryFindResource('ControlStrokeColorDefaultBrush')
+                    }
+                    if (-not [System.Windows.SystemParameters]::HighContrast) {
+                        $clear = $search.Template.FindName('DeleteButton', $search)
+                        $clear.IsVisible | Should -BeTrue
+                        foreach ($size in 12, 22) {
+                            $window.FontSize = $size
+                            $window.UpdateLayout()
+                            $case.Next.ActualWidth | Should -BeGreaterThan 0
+                            if ($size -eq 22 -and $case.Tab -eq $state.DefinitionsTab) {
+                                $labelPosition = $label.TranslatePoint([System.Windows.Point]::new(0, 0), $window)
+                                $nextPosition = $case.Next.TranslatePoint([System.Windows.Point]::new(0, 0), $window)
+                                [Math]::Abs(($labelPosition.Y + $label.ActualHeight / 2) - ($nextPosition.Y + $case.Next.ActualHeight / 2)) | Should -BeLessThan 1
+                                $scroll = $state.IntuneDefinitionsPathBox.Parent.Parent.Parent
+                                $scroll.ScrollableWidth | Should -BeGreaterThan 0
+                                $scroll.ScrollToRightEnd()
+                                $window.UpdateLayout()
+                                $buttonPosition = $state.UpdatePackageDefinitionsButton.TranslatePoint([System.Windows.Point]::new(0, 0), $scroll)
+                                ($buttonPosition.X + $state.UpdatePackageDefinitionsButton.ActualWidth) | Should -BeLessOrEqual ($scroll.ActualWidth + 1)
+                                $actionSeparator = $window.FindName('PackageDefinitionsActionsSeparator')
+                                $separatorPosition = $actionSeparator.TranslatePoint([System.Windows.Point]::new(0, 0), $scroll)
+                                $reloadPosition = $state.LoadPackageDefinitionsButton.TranslatePoint([System.Windows.Point]::new(0, 0), $scroll)
+                                $separatorPosition.X | Should -BeGreaterThan ($reloadPosition.X + $state.LoadPackageDefinitionsButton.ActualWidth)
+                                $buttonPosition.X | Should -BeGreaterThan ($separatorPosition.X + $actionSeparator.ActualWidth)
+                                $actionSeparator.ActualHeight | Should -BeGreaterThan 0
+                                $actionSeparator.Background | Should -Be $window.TryFindResource('ControlStrokeColorDefaultBrush')
+                                $scroll.ScrollToLeftEnd()
+                                $window.UpdateLayout()
+                            }
+                            $clearPosition = $clear.TranslatePoint([System.Windows.Point]::new(0, 0), $window)
+                            $iconPosition = $icon.TranslatePoint([System.Windows.Point]::new(0, 0), $window)
+                            ($clearPosition.X + $clear.ActualWidth) | Should -BeLessOrEqual $iconPosition.X
+                        }
+                    }
+                }
+                if (-not [System.Windows.SystemParameters]::HighContrast) {
+                    $peer = [System.Windows.Automation.Peers.ButtonAutomationPeer]::new($clear)
+                    $peer.GetPattern([System.Windows.Automation.Peers.PatternInterface]::Invoke).Invoke()
+                    $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    $search.Text | Should -BeNullOrEmpty
+                }
+                $window.FontSize = 12
+            }
         }
     }
 

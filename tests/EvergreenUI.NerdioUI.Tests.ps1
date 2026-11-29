@@ -583,6 +583,41 @@ Describe 'Nerdio WPF view' {
         }
     }
 
+    It 'keeps the divider between acknowledge and cancel when the actions wrap' {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                $state.NavNerdio.IsChecked = $true
+                $window.WindowStartupLocation = 'Manual'
+                $window.Left = -10000
+                $window.Top = -10000
+                $window.Show()
+                $acknowledge = $state.AcknowledgeNerdioOutcomeButton
+                $divider = $window.FindName('NerdioBatchActionsSeparator')
+                $cancel = $state.CancelNerdioBatchButton
+                foreach ($width in 960, 1200) {
+                    $window.Width = $width
+                    foreach ($mode in 'Light', 'Dark') {
+                        $window.ThemeMode = [System.Windows.ThemeMode]::$mode
+                        $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                        $window.UpdateLayout()
+                        $acknowledgePoint = $acknowledge.TranslatePoint([System.Windows.Point]::new(0, 0), $state.NerdioPanel)
+                        $dividerPoint = $divider.TranslatePoint([System.Windows.Point]::new(0, 0), $state.NerdioPanel)
+                        $cancelPoint = $cancel.TranslatePoint([System.Windows.Point]::new(0, 0), $state.NerdioPanel)
+                        $divider.IsVisible | Should -BeTrue
+                        ($acknowledgePoint.X + $acknowledge.ActualWidth) | Should -BeLessThan $dividerPoint.X
+                        ($dividerPoint.X + $divider.ActualWidth) | Should -BeLessThan $cancelPoint.X
+                        $acknowledgePoint.Y | Should -Be $cancelPoint.Y
+                        ($cancelPoint.X + $cancel.ActualWidth) | Should -BeLessOrEqual $state.NerdioPanel.ActualWidth
+                        $divider.Background | Should -Be $window.TryFindResource('ControlStrokeColorDefaultBrush')
+                    }
+                }
+            }
+            finally { $window.Close() }
+        }
+    }
+
     It 'keeps comparison and results usable at the minimum window size in both native themes' {
         InModuleScope EvergreenUI {
             $window = Get-EwWorkbenchWindow

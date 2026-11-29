@@ -10,6 +10,25 @@ function Initialize-EwWorkbenchPackageView {
 
     $State.PackageDefinitions = [System.Collections.ObjectModel.ObservableCollection[object]]::new()
     $State.PackageDefinitionsListView.ItemsSource = $State.PackageDefinitions
+    $view = [System.Windows.Data.CollectionViewSource]::GetDefaultView($State.PackageDefinitions)
+    $view.Filter = [System.Predicate[object]]({
+        param($item)
+        $query = [string]$State.PackageDefinitionsSearchBox.Text
+        return [string]::IsNullOrWhiteSpace($query) -or
+            ([string]$item.Name).IndexOf($query, [System.StringComparison]::OrdinalIgnoreCase) -ge 0
+    }.GetNewClosure())
+    $State.RefreshPackageDefinitionsView = {
+        param([bool]$UpdateCount)
+        $view.Refresh()
+        if ($UpdateCount) {
+            $visible = @($view | ForEach-Object { $_ })
+            $validCount = @($visible | Where-Object Status -eq 'Valid').Count
+            $State.PackageDefinitionsCountLabel.Text = "$($visible.Count) definitions ($validCount valid)"
+        }
+    }.GetNewClosure()
+    $State.PackageDefinitionsSearchBox.Add_TextChanged({
+        & $State.RefreshPackageDefinitionsView ($State.PackageDefinitionsCountLabel.Text -ne 'Definitions need refresh')
+    }.GetNewClosure())
     $State.PackageDefinitionsLoadAttempted = $false
     $State.PackageDefinitionsLoadPending = $false
     $State.PackageDefinitionsJobPath = ''

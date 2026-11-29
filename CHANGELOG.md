@@ -20,6 +20,7 @@
 
 - Refined the Apps search toolbar with a wrapping layout, search icon, application count, and compact Actions menu with dropdown chevrons.
 - Aligned the Intune definition and app search controls with the Apps search layout.
+- Added live definition search to the Packages Definitions and Install tabs.
 - Added a **Clear filters** action that restores all artifact filters and hidden columns, including the saved column visibility setting.
 - Unified Workbench menu and dropdown shadows and added high-contrast and no-drop-shadow fallbacks.
 

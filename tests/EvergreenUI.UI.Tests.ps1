@@ -877,6 +877,7 @@ Describe 'Evergreen Workbench WPF shell' {
                     $state.BrowseLibraryPathButton
                     $state.SetLibraryPathButton
                     $state.LoadLibraryButton
+                    $window.FindName('LibraryActionsSeparator')
                     $state.UpdateLibraryButton
                 )
 
@@ -899,6 +900,11 @@ Describe 'Evergreen Workbench WPF shell' {
                         }
                         [Math]::Abs($elementCenter - $center) | Should -BeLessOrEqual 1
                     }
+                }
+                foreach ($mode in 'Light', 'Dark') {
+                    $window.ThemeMode = [System.Windows.ThemeMode]::$mode
+                    $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    $window.FindName('LibraryActionsSeparator').Background | Should -Be $window.TryFindResource('ControlStrokeColorDefaultBrush')
                 }
             }
             finally {

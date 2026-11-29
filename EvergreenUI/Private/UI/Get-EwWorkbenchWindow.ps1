@@ -57,7 +57,7 @@ function Get-EwWorkbenchWindow {
             }
         }
     }
-    foreach ($name in @('AppSearchBox', 'IntuneDefinitionSearchBox')) {
+    foreach ($name in @('AppSearchBox', 'IntuneDefinitionSearchBox', 'PackageDefinitionsSearchBox', 'InstallDefinitionsSearchBox')) {
         $searchBox = $window.FindName($name)
         $templateDescriptor.AddValueChanged($searchBox, $positionSearchClearButton)
         $window.Add_Loaded({

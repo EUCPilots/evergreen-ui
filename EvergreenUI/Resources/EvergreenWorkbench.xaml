@@ -878,9 +878,15 @@
                                     Margin="0,0,8,0"
                                     Padding="12,4" />
                             <Button x:Name="LoadLibraryButton"
-                                    Content="Load"
+                                    Content="Load library"
                                     Margin="0,0,8,0"
                                     Padding="12,4" />
+                            <Border x:Name="LibraryActionsSeparator"
+                                    Width="1"
+                                    Height="20"
+                                    Margin="0,6,8,6"
+                                    Background="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                    VerticalAlignment="Center" />
                             <Button x:Name="UpdateLibraryButton"
                                     Content="Update library"
                                     Style="{DynamicResource AccentButtonStyle}"
@@ -982,43 +988,89 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <Label Grid.Row="2" Content="Definitions folder" Target="{Binding ElementName=IntuneDefinitionsPathBox}"
-                               Padding="0" Margin="0,0,0,4" />
-                        <Grid Grid.Row="3" Margin="0,0,0,12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBox x:Name="IntuneDefinitionsPathBox"
-                                     MinWidth="104"
-                                     Height="32"
-                                     VerticalContentAlignment="Center"
-                                     ToolTip="Folder containing Intune App.json definitions" />
-                            <Button x:Name="BrowseIntuneDefinitionsButton"
-                                    Grid.Column="1"
-                                    Content="Browse"
-                                    Margin="8,0,0,0"
-                                    Padding="12,4" />
-                            <Button x:Name="SaveIntuneDefinitionsPathButton"
-                                    Grid.Column="2"
-                                    Content="Save path"
-                                    Margin="8,0,0,0"
-                                    Padding="12,4" />
-                            <Button x:Name="LoadPackageDefinitionsButton"
-                                    Grid.Column="3"
-                                    Content="Reload definitions"
-                                    Margin="8,0,0,0"
-                                    Padding="12,4" />
-                            <Button x:Name="UpdatePackageDefinitionsButton"
-                                    Grid.Column="4"
-                                    Content="Update definitions"
-                                    Style="{DynamicResource AccentButtonStyle}"
-                                    Margin="8,0,0,0"
-                                    Padding="12,4" />
-                        </Grid>
+                        <ScrollViewer Grid.Row="2" Grid.RowSpan="2"
+                                      HorizontalScrollBarVisibility="Auto"
+                                      VerticalScrollBarVisibility="Disabled">
+                            <Grid MinWidth="{Binding ViewportWidth, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="327" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid Width="315" MinHeight="32" HorizontalAlignment="Left">
+                                        <TextBox x:Name="PackageDefinitionsSearchBox"
+                                                 Padding="8,4,32,4"
+                                                 VerticalContentAlignment="Center"
+                                                 ToolTip="Search package definitions"
+                                                 AutomationProperties.Name="Search package definitions" />
+                                        <TextBlock x:Name="PackageDefinitionsSearchIcon"
+                                                   Text="&#xE721;"
+                                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                   FontSize="16"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                   HorizontalAlignment="Right"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,8,0"
+                                                   IsHitTestVisible="False" />
+                                    </Grid>
+                                    <Border x:Name="PackageDefinitionsSeparator"
+                                            Grid.Column="1"
+                                            Width="1"
+                                            Height="20"
+                                            Margin="0,6,8,6"
+                                            Background="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                            VerticalAlignment="Center" />
+                                    <Label x:Name="PackageDefinitionsFolderLabel"
+                                           Grid.Column="2"
+                                           Content="Definitions folder"
+                                           Target="{Binding ElementName=IntuneDefinitionsPathBox}"
+                                           Padding="0"
+                                           Margin="0,0,8,0"
+                                           VerticalAlignment="Center" />
+                                    <TextBox x:Name="IntuneDefinitionsPathBox"
+                                             Grid.Column="3"
+                                             MinWidth="80"
+                                             Height="32"
+                                             VerticalContentAlignment="Center"
+                                             ToolTip="Folder containing Intune App.json definitions" />
+                                    <Button x:Name="BrowseIntuneDefinitionsButton"
+                                            Grid.Column="4"
+                                            Content="Browse"
+                                            Margin="8,0,0,0"
+                                            Padding="12,4" />
+                                    <Button x:Name="SaveIntuneDefinitionsPathButton"
+                                            Grid.Column="5"
+                                            Content="Save path"
+                                            Margin="8,0,0,0"
+                                            Padding="12,4" />
+                                    <Button x:Name="LoadPackageDefinitionsButton"
+                                            Grid.Column="6"
+                                            Content="Reload definitions"
+                                            Margin="8,0,0,0"
+                                            Padding="12,4" />
+                                    <Border x:Name="PackageDefinitionsActionsSeparator"
+                                            Grid.Column="7"
+                                            Width="1"
+                                            Height="20"
+                                            Margin="8,6,0,6"
+                                            Background="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                            VerticalAlignment="Center" />
+                                    <Button x:Name="UpdatePackageDefinitionsButton"
+                                            Grid.Column="8"
+                                            Content="Update definitions"
+                                            Style="{DynamicResource AccentButtonStyle}"
+                                            Margin="8,0,0,0"
+                                            Padding="12,4" />
+                                </Grid>
+                            </Grid>
+                        </ScrollViewer>
                         <TextBlock x:Name="PackageDefinitionsCountLabel"
                                    Grid.Row="4"
                                    Text="0 definitions"
@@ -1107,21 +1159,34 @@
                                     <RowDefinition Height="*" />
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
-                                <Grid Grid.Row="0" Margin="0,0,0,12">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock x:Name="InstallDefinitionsCountLabel"
-                                               Text="0 definitions"
-                                               VerticalAlignment="Center" />
-                                    <CheckBox x:Name="HideIncompatibleInstallToggle"
-                                              Grid.Column="1"
-                                              Content="Hide incompatible"
-                                              Margin="16,0,0,0"
-                                              VerticalAlignment="Center"
-                                              IsChecked="False" />
-                                </Grid>
+                                <WrapPanel Grid.Row="0" Margin="0,0,0,12">
+                                    <Grid Width="315" MinHeight="32" Margin="0,0,12,4">
+                                        <TextBox x:Name="InstallDefinitionsSearchBox"
+                                                 Padding="8,4,32,4"
+                                                 VerticalContentAlignment="Center"
+                                                 ToolTip="Search local install definitions"
+                                                 AutomationProperties.Name="Search local install definitions" />
+                                        <TextBlock x:Name="InstallDefinitionsSearchIcon"
+                                                   Text="&#xE721;"
+                                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                   FontSize="16"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                   HorizontalAlignment="Right"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,10,0"
+                                                   IsHitTestVisible="False" />
+                                    </Grid>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                        <TextBlock x:Name="InstallDefinitionsCountLabel"
+                                                   Text="0 definitions"
+                                                   VerticalAlignment="Center" />
+                                        <CheckBox x:Name="HideIncompatibleInstallToggle"
+                                                  Content="Hide incompatible"
+                                                  Margin="16,0,0,0"
+                                                  VerticalAlignment="Center"
+                                                  IsChecked="False" />
+                                    </StackPanel>
+                                </WrapPanel>
                                 <DataGrid x:Name="InstallDefinitionsListView"
                                           Grid.Row="1"
                                           AutoGenerateColumns="False"
@@ -1161,6 +1226,12 @@
                                                 Margin="0,0,8,0"
                                                 Padding="12,4"
                                                 IsEnabled="False" />
+                                        <Border x:Name="InstallActionsSeparator"
+                                                Width="1"
+                                                Height="20"
+                                                Margin="0,6,8,6"
+                                                Background="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                                VerticalAlignment="Center" />
                                         <Button x:Name="InstallSelectedPackagesButton"
                                                 Content="Install selected"
                                                 Style="{DynamicResource AccentButtonStyle}"
@@ -1528,9 +1599,13 @@
                                 Background="{DynamicResource ControlStrokeColorDefaultBrush}" />
                         <Button x:Name="ReviewNerdioOutcomeButton" Content="Review outcome" Margin="0,0,8,0"
                                 Padding="12,4" IsEnabled="False" ToolTip="After inspecting the selected pending or unknown result in Nerdio, record its final outcome. This does not retry or delete anything." />
-                        <Button x:Name="AcknowledgeNerdioOutcomeButton" Content="Acknowledge unknown" Margin="0,0,8,0"
-                                Padding="12,4" IsEnabled="False" ToolTip="Acknowledge without determining the outcome. A later retry can conflict with a running operation." />
-                        <Button x:Name="CancelNerdioBatchButton" Content="Cancel batch" Margin="0,0,8,0" Padding="12,4" IsEnabled="False" />
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="AcknowledgeNerdioOutcomeButton" Content="Acknowledge unknown" Margin="0,0,8,0"
+                                    Padding="12,4" IsEnabled="False" ToolTip="Acknowledge without determining the outcome. A later retry can conflict with a running operation." />
+                            <Border x:Name="NerdioBatchActionsSeparator" Width="1" Height="20" Margin="0,6,8,6"
+                                    VerticalAlignment="Center" Background="{DynamicResource ControlStrokeColorDefaultBrush}" />
+                            <Button x:Name="CancelNerdioBatchButton" Content="Cancel batch" Margin="0,0,8,0" Padding="12,4" IsEnabled="False" />
+                        </StackPanel>
                         <Button x:Name="PublishSelectedNerdioButton" Content="Publish selected" Style="{DynamicResource AccentButtonStyle}" Padding="12,4" IsEnabled="False" FontWeight="SemiBold" />
                     </WrapPanel>
                     <DataGrid x:Name="NerdioPublishResultsListView" Grid.Row="4" AutoGenerateColumns="False"
