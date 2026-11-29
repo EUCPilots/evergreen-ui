@@ -1125,7 +1125,8 @@
                                              AutomationProperties.Name="Selected definition details">
                                     <FlowDocument PagePadding="0"
                                                   FontFamily="{Binding FontFamily, ElementName=PackageDefinitionDetailsText}"
-                                                  FontSize="{Binding FontSize, ElementName=PackageDefinitionDetailsText}">
+                                                  FontSize="{Binding FontSize, ElementName=PackageDefinitionDetailsText}"
+                                                  TextAlignment="Left">
                                         <Paragraph Margin="0">Select a definition to view its details.</Paragraph>
                                     </FlowDocument>
                                 </RichTextBox>
