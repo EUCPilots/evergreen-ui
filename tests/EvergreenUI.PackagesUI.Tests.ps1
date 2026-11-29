@@ -387,9 +387,13 @@ Describe 'Packages tabs and local detection freshness' {
                     $separatorPosition = $actionSeparator.TranslatePoint([System.Windows.Point]::new(0, 0), $window)
                     $resolvePosition = $state.ResolveInstallVersionsButton.TranslatePoint([System.Windows.Point]::new(0, 0), $window)
                     $installPosition = $state.InstallSelectedPackagesButton.TranslatePoint([System.Windows.Point]::new(0, 0), $window)
+                    $reloadPosition = $state.ReloadInstallDefinitionsButton.TranslatePoint([System.Windows.Point]::new(0, 0), $window)
                     $separatorPosition.X | Should -BeGreaterThan ($resolvePosition.X + $state.ResolveInstallVersionsButton.ActualWidth)
                     $installPosition.X | Should -BeGreaterThan ($separatorPosition.X + $actionSeparator.ActualWidth)
                     $actionSeparator.ActualHeight | Should -BeGreaterThan 0
+                    [Math]::Abs(($searchPosition.Y + $search.ActualHeight / 2) - ($reloadPosition.Y + $state.ReloadInstallDefinitionsButton.ActualHeight / 2)) | Should -BeLessThan 1
+                    ($state.InstallSelectedPackagesButton.TranslatePoint([System.Windows.Point]::new($state.InstallSelectedPackagesButton.ActualWidth, 0), $window)).X |
+                        Should -BeLessOrEqual ($state.InstallDefinitionsListView.ActualWidth + $state.InstallDefinitionsListView.TranslatePoint([System.Windows.Point]::new(0, 0), $window).X + 1)
                 }
                 $search.Text = 'Example'
                 $null = $search.Focus()

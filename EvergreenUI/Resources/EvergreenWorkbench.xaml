@@ -640,6 +640,12 @@
                                            HorizontalAlignment="Right"
                                            VerticalAlignment="Bottom"
                                            Margin="0,0,0,6">
+                                    <TextBlock x:Name="ArtifactCountLabel"
+                                               Text="0 artifacts"
+                                               VerticalAlignment="Center"
+                                               Margin="0,0,12,0"
+                                               TextTrimming="CharacterEllipsis"
+                                               ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
                                     <Button x:Name="ClearArtifactFiltersButton"
                                             Content="Clear filters"
                                             Margin="0,0,8,0"
@@ -693,12 +699,6 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="ArtifactCountLabel"
-                                       Text="0 artifacts"
-                                       VerticalAlignment="Center"
-                                       Margin="0,0,12,0"
-                                       TextTrimming="CharacterEllipsis"
-                                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
                             <StackPanel Grid.Column="1" Orientation="Horizontal">
                                 <Button x:Name="ClearCompletedQueueButton"
                                         Content="Clear completed"
@@ -1157,36 +1157,68 @@
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" />
-                                    <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
-                                <WrapPanel Grid.Row="0" Margin="0,0,0,12">
-                                    <Grid Width="315" MinHeight="32" Margin="0,0,12,4">
-                                        <TextBox x:Name="InstallDefinitionsSearchBox"
-                                                 Padding="8,4,32,4"
-                                                 VerticalContentAlignment="Center"
-                                                 ToolTip="Search local install definitions"
-                                                 AutomationProperties.Name="Search local install definitions" />
-                                        <TextBlock x:Name="InstallDefinitionsSearchIcon"
-                                                   Text="&#xE721;"
-                                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                   FontSize="16"
-                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                                   HorizontalAlignment="Right"
-                                                   VerticalAlignment="Center"
-                                                   Margin="0,0,10,0"
-                                                   IsHitTestVisible="False" />
-                                    </Grid>
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                        <TextBlock x:Name="InstallDefinitionsCountLabel"
-                                                   Text="0 definitions"
-                                                   VerticalAlignment="Center" />
-                                        <CheckBox x:Name="HideIncompatibleInstallToggle"
-                                                  Content="Hide incompatible"
-                                                  Margin="16,0,0,0"
-                                                  VerticalAlignment="Center"
-                                                  IsChecked="False" />
+                                <Grid Grid.Row="0" Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0"
+                                                Orientation="Horizontal">
+                                        <Grid Width="315" MinHeight="32" Margin="0,0,12,4">
+                                            <TextBox x:Name="InstallDefinitionsSearchBox"
+                                                     Padding="8,4,32,4"
+                                                     VerticalContentAlignment="Center"
+                                                     ToolTip="Search local install definitions"
+                                                     AutomationProperties.Name="Search local install definitions" />
+                                            <TextBlock x:Name="InstallDefinitionsSearchIcon"
+                                                       Text="&#xE721;"
+                                                       FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                       FontSize="16"
+                                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                       HorizontalAlignment="Right"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,10,0"
+                                                       IsHitTestVisible="False" />
+                                        </Grid>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                            <TextBlock x:Name="InstallDefinitionsCountLabel"
+                                                       Text="0 definitions"
+                                                       VerticalAlignment="Center" />
+                                            <CheckBox x:Name="HideIncompatibleInstallToggle"
+                                                      Content="Hide incompatible"
+                                                      Margin="16,0,0,0"
+                                                      VerticalAlignment="Center"
+                                                      IsChecked="False" />
+                                        </StackPanel>
                                     </StackPanel>
-                                </WrapPanel>
+                                    <StackPanel Grid.Column="1"
+                                                Orientation="Horizontal"
+                                                HorizontalAlignment="Right"
+                                                VerticalAlignment="Top">
+                                        <Button x:Name="ReloadInstallDefinitionsButton"
+                                                Content="Reload definitions"
+                                                Margin="0,0,8,0"
+                                                Padding="12,4" />
+                                        <Button x:Name="ResolveInstallVersionsButton"
+                                                Content="Find latest versions"
+                                                Margin="0,0,8,0"
+                                                Padding="12,4"
+                                                IsEnabled="False" />
+                                        <Border x:Name="InstallActionsSeparator"
+                                                Width="1"
+                                                Height="20"
+                                                Margin="0,6,8,6"
+                                                Background="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                                VerticalAlignment="Center" />
+                                        <Button x:Name="InstallSelectedPackagesButton"
+                                                Content="Install selected"
+                                                Style="{DynamicResource AccentButtonStyle}"
+                                                Padding="12,4"
+                                                FontWeight="SemiBold"
+                                                IsEnabled="False" />
+                                    </StackPanel>
+                                </Grid>
                                 <DataGrid x:Name="InstallDefinitionsListView"
                                           Grid.Row="1"
                                           AutoGenerateColumns="False"
@@ -1215,34 +1247,6 @@
                                         <DataGridTextColumn Header="Status" Binding="{Binding InstallStatus}" Width="2*" ElementStyle="{StaticResource WorkbenchGridTextStyle}" />
                                     </DataGrid.Columns>
                                 </DataGrid>
-                                <DockPanel Grid.Row="2" Margin="0,12,0,0">
-                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                        <Button x:Name="ReloadInstallDefinitionsButton"
-                                                Content="Reload definitions"
-                                                Margin="0,0,8,0"
-                                                Padding="12,4" />
-                                        <Button x:Name="ResolveInstallVersionsButton"
-                                                Content="Find latest versions"
-                                                Margin="0,0,8,0"
-                                                Padding="12,4"
-                                                IsEnabled="False" />
-                                        <Border x:Name="InstallActionsSeparator"
-                                                Width="1"
-                                                Height="20"
-                                                Margin="0,6,8,6"
-                                                Background="{DynamicResource ControlStrokeColorDefaultBrush}"
-                                                VerticalAlignment="Center" />
-                                        <Button x:Name="InstallSelectedPackagesButton"
-                                                Content="Install selected"
-                                                Style="{DynamicResource AccentButtonStyle}"
-                                                Padding="12,4"
-                                                FontWeight="SemiBold"
-                                                IsEnabled="False" />
-                                    </StackPanel>
-                                    <TextBlock Text="Latest-version lookup uses the Evergreen catalog."
-                                               VerticalAlignment="Center"
-                                               Opacity="0.75" />
-                                </DockPanel>
                             </Grid>
                         </TabItem>
                     </TabControl>

@@ -1154,6 +1154,8 @@ Describe 'Evergreen Workbench WPF shell' {
                     (Get-EwSetting).ArtifactHiddenColumns | Should -Be ''
 
                     $actions = $state.ArtifactActionsPanel.Children
+                    $actions.IndexOf($state.ArtifactCountLabel) |
+                        Should -Be ($actions.IndexOf($state.ClearArtifactFiltersButton) - 1)
                     $actions.IndexOf($state.ShowArtifactColumnsButton) |
                         Should -Be ($actions.IndexOf($state.ClearArtifactFiltersButton) + 1)
                     $actions.IndexOf($state.ArtifactExportSeparator) |
@@ -1288,12 +1290,15 @@ Describe 'Evergreen Workbench WPF shell' {
                         $buttonPosition = $button.TranslatePoint([System.Windows.Point]::new(0, 0), $row)
                         $exportPosition = $exportButton.TranslatePoint([System.Windows.Point]::new(0, 0), $row)
                         $clearFiltersPosition = $clearFiltersButton.TranslatePoint([System.Windows.Point]::new(0, 0), $row)
+                        $countPosition = $state.ArtifactCountLabel.TranslatePoint([System.Windows.Point]::new(0, 0), $row)
                         $separatorPosition = $state.ArtifactExportSeparator.TranslatePoint([System.Windows.Point]::new(0, 0), $row)
                         $filterPosition = $state.ArtifactFiltersPanel.TranslatePoint([System.Windows.Point]::new(0, 0), $row)
                         $state.ArtifactExportSeparator.IsVisible | Should -BeTrue
                         $state.ArtifactExportSeparator.ActualHeight | Should -BeGreaterThan 0
                         $state.ArtifactExportSeparator.Background |
                             Should -Be $window.TryFindResource('ControlStrokeColorDefaultBrush')
+                        ($countPosition.X + $state.ArtifactCountLabel.ActualWidth) |
+                            Should -BeLessOrEqual ($clearFiltersPosition.X + 0.5)
                         ($clearFiltersPosition.X + 0.5) | Should -BeGreaterOrEqual ($filterPosition.X + $state.ArtifactFiltersPanel.ActualWidth)
                         ($buttonPosition.X + 0.5) | Should -BeGreaterOrEqual ($clearFiltersPosition.X + $clearFiltersButton.ActualWidth)
                         ($separatorPosition.X - ($buttonPosition.X + $button.ActualWidth)) |
