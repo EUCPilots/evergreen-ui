@@ -6,8 +6,8 @@ function Install-EwPackage {
     .SYNOPSIS
         Downloads and installs an application described by App.json.
     .DESCRIPTION
-        Resolves the latest installer, stages it with definition source files,
-        and runs Install.ps1 or Program.InstallCommand after confirmation.
+        Resolves the latest installer, stages definition source files alongside it,
+        and runs Install.ps1 or Program.InstallCommand from that directory after confirmation.
     .PARAMETER DefinitionPath
         Path to an App.json definition.
     .PARAMETER WorkingPath
@@ -170,14 +170,30 @@ function Install-EwPackage {
     try {
         Write-Verbose -Message "EvergreenUI: Staging and downloading the installer for '$DefinitionPath'."
         $null = New-Item -Path $sourcePath -ItemType Directory -Force -ErrorAction Stop
-        $definitionSource = Join-Path -Path (Split-Path -Path $DefinitionPath -Parent) -ChildPath 'Source'
-        if (Test-Path -LiteralPath $definitionSource -PathType Container) {
-            Copy-Item -Path (Join-Path -Path $definitionSource -ChildPath '*') `
-                -Destination $sourcePath -Recurse -Force -ErrorAction Stop
-        }
         $downloaded = @(Invoke-EwArtifactSave -Artifact $latest.ResolvedArtifact -Path $sourcePath -Force)
         if ($downloaded.Count -eq 0) {
             throw 'Evergreen returned no downloaded file.'
+        }
+        $downloadedFile = [string]$downloaded[0].FullName
+        if ([string]::IsNullOrWhiteSpace($downloadedFile)) {
+            throw 'Evergreen returned a downloaded file without a path.'
+        }
+        $downloadFolder = [System.IO.Path]::GetDirectoryName([System.IO.Path]::GetFullPath($downloadedFile))
+        if ([string]::IsNullOrWhiteSpace($downloadFolder) -or -not (Test-Path -LiteralPath $downloadFolder -PathType Container)) {
+            throw "Downloaded installer directory was not found: $downloadFolder"
+        }
+        $sourcePath = $downloadFolder
+        Write-Verbose -Message "EvergreenUI: Staging installation files in '$sourcePath'."
+        $definitionSource = Join-Path -Path (Split-Path -Path $DefinitionPath -Parent) -ChildPath 'Source'
+        if (Test-Path -LiteralPath $definitionSource -PathType Container) {
+            $downloadedName = [System.IO.Path]::GetFileName($downloadedFile)
+            foreach ($item in (Get-ChildItem -LiteralPath $definitionSource -Force -ErrorAction Stop)) {
+                if (-not $item.PSIsContainer -and $item.Name -eq $downloadedName) {
+                    Write-Verbose -Message "EvergreenUI: Keeping downloaded installer instead of definition source file '$($item.FullName)'."
+                    continue
+                }
+                Copy-Item -LiteralPath $item.FullName -Destination $sourcePath -Recurse -Force -ErrorAction Stop
+            }
         }
 
         $installJsonPath = Join-Path -Path $sourcePath -ChildPath 'Install.json'
@@ -186,7 +202,7 @@ function Install-EwPackage {
                 ConvertFrom-Json -ErrorAction Stop
             if ($null -ne $installJson.PackageInformation) {
                 $installJson.PackageInformation.Version = $latest.Version
-                $installJson.PackageInformation.SetupFile = [System.IO.Path]::GetFileName([string]$downloaded[0].FullName)
+                $installJson.PackageInformation.SetupFile = [System.IO.Path]::GetFileName($downloadedFile)
                 Write-EwJsonFile -Path $installJsonPath -InputObject $installJson
             }
         }

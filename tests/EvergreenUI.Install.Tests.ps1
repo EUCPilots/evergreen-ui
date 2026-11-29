@@ -185,6 +185,31 @@ Describe 'Local package installation' {
         }
     }
 
+    It 'runs a command from the nested artifact directory when no install script exists' {
+        $workingPath = Join-Path -Path $installRoot -ChildPath 'Downloads'
+        InModuleScope EvergreenUI -Parameters @{ DefinitionPath = $installDefinitionPath; WorkingPath = $workingPath } {
+            Mock Resolve-EwArtifact {
+                [PSCustomObject]@{
+                    Succeeded = $true; Version = '5.2'; URI = 'https://example.test/installer.exe'
+                    ResolvedArtifact = [PSCustomObject]@{ Version = '5.2'; URI = 'https://example.test/installer.exe'; Architecture = 'x86' }
+                    Error = ''
+                }
+            }
+            Mock Invoke-EwArtifactSave {
+                $folder = Join-Path -Path $Path -ChildPath '5.2\x64'
+                $null = New-Item -Path $folder -ItemType Directory -Force
+                [PSCustomObject]@{ FullName = Join-Path -Path $folder -ChildPath 'installer.exe' }
+            }
+            Mock Invoke-EwInstallerProcess { [PSCustomObject]@{ ExitCode = 0 } }
+            $result = Install-EwPackage -DefinitionPath $DefinitionPath -WorkingPath $WorkingPath -Confirm:$false
+            $result.Succeeded | Should -BeTrue -Because $result.Error
+            $folder = Join-Path -Path $WorkingPath -ChildPath 'Example\Source\5.2\x64'
+            Should -Invoke Invoke-EwInstallerProcess -Exactly 1 -ParameterFilter {
+                $WorkingDirectory -eq $folder -and [string]::IsNullOrWhiteSpace($ScriptPath) -and $Command -eq 'installer.exe /quiet'
+            }
+        }
+    }
+
     It 'blocks an invalid requirement before resolving or downloading' {
         $definition = Get-Content -LiteralPath $installDefinitionPath -Raw | ConvertFrom-Json
         $definition.RequirementRule.Architecture = 'x64,typo'
