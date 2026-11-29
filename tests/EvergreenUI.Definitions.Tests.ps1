@@ -18,7 +18,7 @@ Describe 'Evergreen package definitions' {
         $definition = [ordered]@{
             Application = @{
                 Name = 'ExampleApp'
-                Filter = 'Get-EvergreenApp -Name "ExampleApp" | Where-Object { $_.Type -eq "intunewin" } | Select-Object -First 1'
+                Filter = 'Get-EvergreenApp -Name "ExampleApp"'
                 Architecture = 'x64'
                 Language = 'en-US'
             }
@@ -62,6 +62,12 @@ Describe 'Evergreen package definitions' {
             {
                 ConvertFrom-EwDefinitionFilter -Filter 'Get-EvergreenApp -Name "ExampleApp" -Verbose'
             } | Should -Throw '*not supported*'
+            {
+                ConvertFrom-EwDefinitionFilter -Filter 'Get-EvergreenApp -Name "ExampleApp" | Where-Object { $_.Channel -eq "Stable" -and (Get-Process) }'
+            } | Should -Throw '*supported literal expression*'
+            {
+                ConvertFrom-EwDefinitionFilter -Filter 'Get-EvergreenApp -Name "ExampleApp" | Select-Object -First 1 | Where-Object { $_.Channel -eq "Stable" }'
+            } | Should -Throw '*Unsupported Application.Filter command*'
         }
     }
 
@@ -73,7 +79,36 @@ Describe 'Evergreen package definitions' {
         }
     }
 
-    It 'ignores the stored filter and caches the highest architecture and language match by definition content' {
+    It 'updates <AppName> to the version selected by Application.Filter' -ForEach @(
+        @{ AppName = 'MozillaFirefox'; Channel = 'Current'; StableVersion = '161.0'; PreviewVersion = '162.0b3' }
+        @{ AppName = 'MicrosoftEdge'; Channel = 'Stable'; StableVersion = '158.0.4370.45'; PreviewVersion = '160.0.4416.0' }
+    ) {
+        $definition = Get-Content -LiteralPath $definitionPath -Raw | ConvertFrom-Json
+        $definition.Application.Name = $AppName
+        $definition.Application.Filter = 'Get-EvergreenApp -Name "' + $AppName + '" | Where-Object { $_.Channel -eq "' + $Channel + '" -and $_.Architecture -eq "x64" -and $_.Type -eq "msi" -and $_.Language -eq "en-US" }'
+        $definition | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $definitionPath
+        InModuleScope EvergreenUI -Parameters @{ Definition = $definitionPath; Channel = $Channel; StableVersion = $StableVersion; PreviewVersion = $PreviewVersion } {
+            Mock Get-EwAppVersion {
+                @(
+                    [PSCustomObject]@{ Channel = 'Beta'; Architecture = 'x64'; Type = 'msi'; Language = 'en-US'; Version = $PreviewVersion; URI = 'https://example.test/preview.msi' }
+                    [PSCustomObject]@{ Channel = $Channel; Architecture = 'x64'; Type = 'msi'; Language = 'en-US'; Version = $StableVersion; URI = 'https://example.test/stable.msi' }
+                )
+            }
+            $result = Update-EwDefinition -DefinitionPath $Definition -NoCache -Confirm:$false
+            $result.Succeeded | Should -BeTrue
+            $result.NewVersion | Should -Be $StableVersion
+            $updated = Get-Content -LiteralPath $Definition -Raw | ConvertFrom-Json
+            $updated.PackageInformation.Version | Should -Be $StableVersion
+            $updated.PackageInformation.SetupFile | Should -Be 'stable.msi'
+            $updated.DetectionRule[0].VersionValue | Should -Be $StableVersion
+            $updated.DetectionRule[1].Value | Should -Be $StableVersion
+        }
+    }
+
+    It 'applies the stored filter and caches the highest matching version by definition content' {
+        $definition = Get-Content -LiteralPath $definitionPath -Raw | ConvertFrom-Json
+        $definition.Application.Filter += ' | Where-Object { $_.Type -eq "intunewin" }'
+        $definition | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $definitionPath
         InModuleScope EvergreenUI -Parameters @{ Definition = $definitionPath; Cache = $TestDrive } {
             Mock Get-EwAppVersion {
                 @(
@@ -88,9 +123,11 @@ Describe 'Evergreen package definitions' {
             $first = Resolve-EwArtifact -DefinitionPath $Definition -CachePath $Cache
             $second = Resolve-EwArtifact -DefinitionPath $Definition -CachePath $Cache
             $first.Succeeded | Should -BeTrue
-            $first.Version | Should -Be '9.0.0'
-            $first.URI | Should -Be 'https://example.test/latest.msi'
+            $first.Version | Should -Be '2.0.1'
+            $first.URI | Should -Be 'https://example.test/two.intunewin'
+            $first.FilterExpression | Should -Match 'Where-Object'
             $second.IsFromCache | Should -BeTrue
+            $second.FilterExpression | Should -Be $first.FilterExpression
             Should -Invoke Get-EwAppVersion -Exactly 1 -ParameterFilter { $Name -eq 'ExampleApp' }
 
             $content = Get-Content -LiteralPath $Definition -Raw | ConvertFrom-Json
@@ -102,10 +139,65 @@ Describe 'Evergreen package definitions' {
         }
     }
 
+    It 'does not update a definition when its filter is <Case>' -ForEach @(
+        @{ Case = 'unsupported'; Filter = 'Get-EvergreenApp -Name "ExampleApp"; Remove-Item C:\temp'; ExpectedError = 'supported Evergreen query'; ExpectedQueries = 0 }
+        @{ Case = 'unmatched'; Filter = 'Get-EvergreenApp -Name "ExampleApp" | Where-Object { $_.Channel -eq "Stable" }'; ExpectedError = 'No artifact matches Application.Filter'; ExpectedQueries = 1 }
+    ) {
+        $definition = Get-Content -LiteralPath $definitionPath -Raw | ConvertFrom-Json
+        $definition.Application.Filter = $Filter
+        $definition | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $definitionPath
+        InModuleScope EvergreenUI -Parameters @{ Definition = $definitionPath; ExpectedError = $ExpectedError; ExpectedQueries = $ExpectedQueries } {
+            Mock Get-EwAppVersion {
+                [PSCustomObject]@{ Channel = 'Beta'; Architecture = 'x64'; Version = '2.0'; URI = 'https://example.test/preview.msi' }
+            }
+            $result = Update-EwDefinition -DefinitionPath $Definition -NoCache -Confirm:$false
+            $result.Succeeded | Should -BeFalse
+            $result.Error | Should -Match $ExpectedError
+            (Get-Content -LiteralPath $Definition -Raw | ConvertFrom-Json).PackageInformation.Version | Should -Be '1.0.0'
+            Should -Invoke Get-EwAppVersion -Exactly $ExpectedQueries
+        }
+    }
+
+    It 'uses the filter source name and honors Select-Object -First 1' {
+        $definition = Get-Content -LiteralPath $definitionPath -Raw | ConvertFrom-Json
+        $definition.Application.Name = 'Friendly name'
+        $definition.Application.Filter = 'Get-EvergreenApp -Name "ExampleApp" -ErrorAction Stop -WarningAction SilentlyContinue | Where-Object { ($_.Channel -eq "Stable") -and ($_.Architecture -eq "x64") } | Select-Object -First 1'
+        $definition | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $definitionPath
+        InModuleScope EvergreenUI -Parameters @{ Definition = $definitionPath } {
+            Mock Get-EwAppVersion {
+                @(
+                    [PSCustomObject]@{ Channel = 'Beta'; Architecture = 'x64'; Version = '3.0'; URI = 'https://example.test/preview.msi' }
+                    [PSCustomObject]@{ Channel = 'Stable'; Architecture = 'x64'; Version = '1.0'; URI = 'https://example.test/first.msi' }
+                    [PSCustomObject]@{ Channel = 'Stable'; Architecture = 'x64'; Version = '2.0'; URI = 'https://example.test/latest.msi' }
+                )
+            }
+            $result = Resolve-EwArtifact -DefinitionPath $Definition -NoCache
+            $result.Succeeded | Should -BeTrue
+            $result.Version | Should -Be '1.0'
+            Should -Invoke Get-EwAppVersion -Exactly 1 -ParameterFilter { $Name -eq 'ExampleApp' }
+        }
+    }
+
+    It 'resolves a supported Get-VcList filter through its private wrapper' {
+        $definition = Get-Content -LiteralPath $definitionPath -Raw | ConvertFrom-Json
+        $definition.Application.Filter = 'Get-VcList | Where-Object { $_.Architecture -eq "x64" }'
+        $definition | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $definitionPath
+        InModuleScope EvergreenUI -Parameters @{ Definition = $definitionPath } {
+            Mock Get-EwAppVersion {}
+            Mock Get-EwVcList {
+                [PSCustomObject]@{ Architecture = 'x64'; Version = '14.0'; URI = 'https://example.test/vc.exe' }
+            }
+            $result = Resolve-EwArtifact -DefinitionPath $Definition -NoCache
+            $result.Succeeded | Should -BeTrue
+            $result.Version | Should -Be '14.0'
+            Should -Invoke Get-EwVcList -Exactly 1
+            Should -Invoke Get-EwAppVersion -Exactly 0
+        }
+    }
+
     It 'resolves by application name without parsing <Case> filters' -ForEach @(
         @{ Case = 'missing'; Filter = $null }
         @{ Case = 'empty'; Filter = '' }
-        @{ Case = 'executable'; Filter = 'Get-EvergreenApp -Name OtherApp; Remove-Item C:\temp' }
     ) {
         $definition = Get-Content -LiteralPath $definitionPath -Raw | ConvertFrom-Json
         if ($null -eq $Filter) {
@@ -126,9 +218,10 @@ Describe 'Evergreen package definitions' {
         }
     }
 
-    It 'reports a missing application name without falling back to its filter' {
+    It 'reports a missing application name when no filter is supplied' {
         $definition = Get-Content -LiteralPath $definitionPath -Raw | ConvertFrom-Json
         $definition.Application.PSObject.Properties.Remove('Name')
+        $definition.Application.PSObject.Properties.Remove('Filter')
         $definition | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $definitionPath
         InModuleScope EvergreenUI -Parameters @{ Definition = $definitionPath } {
             Mock Get-EwAppVersion {}
@@ -158,6 +251,7 @@ Describe 'Evergreen package definitions' {
         @{ Case = 'filter-based success'; Succeeded = $true; Policy = $null }
         @{ Case = 'filter-based failure'; Succeeded = $false; Policy = $null }
         @{ Case = 'missing-architecture failure'; Succeeded = $false; Policy = 'ApplicationNameArchitecture' }
+        @{ Case = 'name-only success'; Succeeded = $true; Policy = 'ApplicationNameArchitectureFallback' }
     ) {
         InModuleScope EvergreenUI -Parameters @{ Definition = $definitionPath; Cache = $TestDrive; Succeeded = $Succeeded; Policy = $Policy } {
             Mock Get-EwAppVersion {

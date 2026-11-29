@@ -106,7 +106,7 @@ function ConvertFrom-EwDefinitionFilter {
         }
 
         $downstreamName = [string]$commandParts[0].Value
-        if ($downstreamName -ieq 'Where-Object' -and $null -eq $predicate) {
+        if ($downstreamName -ieq 'Where-Object' -and $null -eq $predicate -and -not $hasSelect) {
             if ($commandParts.Count -ne 2 -or
                 $commandParts[1] -isnot [System.Management.Automation.Language.ScriptBlockExpressionAst]) {
                 throw 'Where-Object must contain one supported literal predicate.'
@@ -141,6 +141,7 @@ function ConvertFrom-EwDefinitionFilter {
         CommandName = $commandName
         AppName     = $appName
         Predicate   = $predicate
+        SelectFirst = $hasSelect
         Filter      = $Filter
     }
 }

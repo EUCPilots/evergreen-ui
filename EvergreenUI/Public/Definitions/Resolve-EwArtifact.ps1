@@ -6,11 +6,13 @@ function Resolve-EwArtifact {
     .SYNOPSIS
         Resolves the latest Evergreen artifact for an App.json definition.
     .DESCRIPTION
-        Queries Evergreen using Application.Name and selects the latest artifact
+        Applies a supported Application.Filter query when present, otherwise
+        queries Evergreen using Application.Name. Selects the latest artifact
         matching Application.Architecture, preferring Application.Language.
         When Evergreen omits architecture metadata, the resolved artifact uses
         the application's declared architecture from the definition.
-        Application.Filter is ignored. Results are cached using the definition's
+        Filter predicates are evaluated without executing stored commands.
+        Results are cached using the definition's
         SHA256 hash and expire after 24 hours by default.
     .PARAMETER DefinitionPath
         Path to an App.json definition.
@@ -25,7 +27,7 @@ function Resolve-EwArtifact {
     .OUTPUTS
         System.Management.Automation.PSCustomObject
     .NOTES
-        Application.Name must be an Evergreen catalog name. RequirementRule.Architecture
+        Without a filter, Application.Name must be an Evergreen catalog name. RequirementRule.Architecture
         controls OS eligibility during installation and publishing, not artifact selection.
     #>
     [CmdletBinding()]
@@ -65,7 +67,8 @@ function Resolve-EwArtifact {
         return (& $fail "Definition file was not found: $DefinitionPath")
     }
 
-    $resolutionPolicy = 'ApplicationNameArchitectureFallback'
+    $resolutionPolicy = 'ApplicationFilterArchitectureFallback'
+    $filterExpression = ''
     try {
         $definition = Get-Content -LiteralPath $DefinitionPath -Raw -ErrorAction Stop |
             ConvertFrom-Json -ErrorAction Stop
@@ -73,11 +76,18 @@ function Resolve-EwArtifact {
         $appName = if ($null -ne $application) {
             [string](Get-EwObjectPropertyValue -Object $application -Name 'Name' -Default '')
         } else { '' }
-        if ([string]::IsNullOrWhiteSpace($appName)) {
+        $filterExpression = [string](Get-EwObjectPropertyValue -Object $application -Name 'Filter' -Default '')
+        if (-not [string]::IsNullOrWhiteSpace($filterExpression)) {
+            $query = ConvertFrom-EwDefinitionFilter -Filter $filterExpression
+            $appName = $query.AppName
+        }
+        elseif ([string]::IsNullOrWhiteSpace($appName)) {
             return (& $fail 'Application.Name is empty or missing. Specify an Evergreen catalog name.')
         }
-        $appName = $appName.Trim()
-        $query = [PSCustomObject]@{ CommandName = 'Get-EvergreenApp'; AppName = $appName }
+        else {
+            $appName = $appName.Trim()
+            $query = [PSCustomObject]@{ CommandName = 'Get-EvergreenApp'; AppName = $appName }
+        }
     }
     catch {
         return (& $fail "Failed to read definition application: $($_.Exception.Message)")
@@ -134,7 +144,7 @@ function Resolve-EwArtifact {
                             Version          = [string]$entry.Version
                             URI              = [string]$entry.URI
                             ResolvedArtifact = $entry.ResolvedArtifact
-                            FilterExpression = ''
+                            FilterExpression = $filterExpression
                             Error            = [string]$entry.Error
                             IsFromCache      = $true
                             CacheFile        = $cacheFile
@@ -151,6 +161,20 @@ function Resolve-EwArtifact {
     Write-Verbose -Message "EvergreenUI: Definition artifact cache miss or bypass (NoCache: $($NoCache.IsPresent)); querying Evergreen application '$appName' for '$resolvedPath'"
     try {
         $artifacts = @(Invoke-EwDefinitionQuery -Query $query -NoCache:$NoCache)
+        if (-not [string]::IsNullOrWhiteSpace($filterExpression)) {
+            if ($null -ne $query.Predicate) {
+                $artifacts = @($artifacts | Where-Object {
+                    [bool](Get-EwFilterLiteralValue -Expression $query.Predicate -Artifact $_)
+                })
+            }
+            if ($query.SelectFirst) {
+                $artifacts = @($artifacts | Select-Object -First 1)
+            }
+            Write-Verbose -Message "EvergreenUI: Application.Filter selected $($artifacts.Count) artifacts for '$resolvedPath'."
+            if ($artifacts.Count -eq 0) {
+                throw 'No artifact matches Application.Filter.'
+            }
+        }
         $preferredArchitecture = if ($null -ne $application.PSObject.Properties['Architecture']) {
             [string]$application.Architecture
         } else { '' }
@@ -221,7 +245,7 @@ function Resolve-EwArtifact {
             Version          = [string]$best.Version
             URI              = $uri
             ResolvedArtifact = $best
-            FilterExpression = ''
+            FilterExpression = $filterExpression
             Error            = ''
             IsFromCache      = $false
             CacheFile        = $cacheFile

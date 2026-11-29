@@ -37,7 +37,7 @@ Start-EvergreenWorkbench
 | Jobs | `Start-EwJob`, `Get-EwJob`, `Stop-EwJob`, `Remove-EwJob` | Uses a bounded runspace pool and exposes progress, information, and state-change events. Remove completed jobs with `Remove-EwJob`. |
 | Apps and downloads | `Get-EwApp`, `Get-EwFilterableProperty`, `Save-EwArtifact` | Lists the catalog or resolves artifacts; resolved applications are cached under `Cache\Apps` for 24 hours. `-Force` bypasses and refreshes the cache. |
 | Library | `Get-EwLibrary`, `Update-EwLibrary` | Reads or updates a local Evergreen library. |
-| Definitions | `Get-EwDefinition`, `Resolve-EwArtifact`, `Update-EwDefinition` | Validates App.json files and resolves or updates artifacts using `Application.Name` and `Application.Architecture`; `Application.Filter` is ignored. |
+| Definitions | `Get-EwDefinition`, `Resolve-EwArtifact`, `Update-EwDefinition` | Validates App.json files and resolves or updates artifacts using supported `Application.Filter` queries, falling back to `Application.Name` only for missing or blank filters; retains architecture matching and language preference. |
 | Local install | `Test-EwDetection`, `Install-EwPackage` | Evaluates File, Registry, and MSI detection rules and supports `ShouldProcess`. |
 | Packages | `New-EwPackage` | Builds Intune Win32 or Microsoft 365 Intune/Nerdio packages; Intune requires optional `IntuneWin32App`. |
 | Authentication | `Connect-EwIntune`, `Disconnect-EwIntune`, `Connect-EwNerdio`, `Disconnect-EwNerdio` | Loads provider modules only when the corresponding provider is requested. |

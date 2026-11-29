@@ -4,8 +4,8 @@
 
 ### Artifact resolution
 
-- App.json workflows now query Evergreen using `Application.Name` and select the latest matching `Application.Architecture`, retaining the language preference. `Application.Filter` is ignored; definitions must use the Evergreen catalog name, and filter-based channel, installer-type, and custom-source restrictions no longer apply.
-- Existing filter-based Artifact cache entries are bypassed. `RequirementRule.Architecture` continues to control local installation and Intune OS eligibility.
+- Fixed App.json workflows selecting preview releases or incorrect installer variants by restoring supported `Application.Filter` queries across definition updates, installation, packaging, and Intune. Missing or blank filters query `Application.Name`; architecture matching and the language preference remain in effect.
+- Cached results from the previous name-only Artifact resolution policy are bypassed automatically. `RequirementRule.Architecture` continues to control local installation and Intune OS eligibility.
 - Artifact resolution now uses the definition's `Application.Architecture` when Evergreen omits architecture metadata, including in compatibility checks and the Install table. Cached failures from the previous strict architecture check are bypassed; explicitly conflicting Evergreen architectures remain excluded.
 - Fixed Find latest versions closing the Workbench when a background query emits an empty information message. Empty information records are skipped while meaningful messages and lookup results continue to be processed.
 
