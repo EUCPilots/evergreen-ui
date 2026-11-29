@@ -2428,22 +2428,67 @@ Describe 'Evergreen Workbench WPF shell' {
                 $window.Width = 960
                 $window.Show()
                 $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
-                $button = $window.FindName('NavApps')
-                $label = $button.Template.FindName('NavigationLabel', $button)
-                $icon = $button.Template.FindName('NavigationIcon', $button)
                 $window.FindName('NavigationColumn').ActualWidth | Should -Be 64
-                $label.Visibility | Should -Be 'Collapsed'
-                $button.ActualHeight | Should -BeGreaterOrEqual 40
-                $iconCenter = $icon.TransformToAncestor($button).Transform(
-                    [System.Windows.Point]::new($icon.ActualWidth / 2, $icon.ActualHeight / 2)
-                ).X
-                [Math]::Abs($iconCenter - ($button.ActualWidth / 2)) | Should -BeLessOrEqual 1
-                [System.Windows.Automation.AutomationProperties]::GetName($button) | Should -Be 'Apps view'
+                foreach ($name in @('NavApps', 'NavLibrary', 'NavPackages', 'NavIntune', 'NavNerdio', 'NavSettings', 'NavAbout')) {
+                    $button = $window.FindName($name)
+                    $label = $button.Template.FindName('NavigationLabel', $button)
+                    $icon = $button.Template.FindName('NavigationIcon', $button)
+                    $label.Visibility | Should -Be 'Collapsed' -Because "$name uses the compact navigation layout"
+                    $button.ActualHeight | Should -BeGreaterOrEqual 40
+                    $iconCenter = $icon.TransformToAncestor($button).Transform(
+                        [System.Windows.Point]::new($icon.ActualWidth / 2, $icon.ActualHeight / 2)
+                    ).X
+                    [Math]::Abs($iconCenter - ($button.ActualWidth / 2)) | Should -BeLessOrEqual 1 -Because "$name is centered"
+                    [System.Windows.Automation.AutomationProperties]::GetName($button) | Should -Not -BeNullOrEmpty
+                }
+                [System.Windows.Automation.AutomationProperties]::GetName($window.FindName('NavApps')) | Should -Be 'Apps view'
 
-                $window.Width = 1200
+                $window.Width = 1700
                 $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
                 $window.FindName('NavigationColumn').ActualWidth | Should -Be 200
-                $label.Visibility | Should -Be 'Visible'
+                foreach ($name in @('NavApps', 'NavLibrary', 'NavPackages', 'NavIntune', 'NavNerdio', 'NavSettings', 'NavAbout')) {
+                    $button = $window.FindName($name)
+                    $button.Template.FindName('NavigationLabel', $button).Visibility | Should -Be 'Visible' -Because "$name uses the expanded navigation layout"
+                }
+            }
+            finally {
+                $window.Close()
+            }
+        }
+    }
+
+    It 'collapses navigation before artifact filters wrap while narrowing the window' -Skip:$isGitHubRunner {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting) -DeferPackageDefinitionsStartup
+                $state.AllArtifacts = @(
+                    [PSCustomObject]@{ Version = '1'; Architecture = 'x64'; Channel = 'Stable'; Language = 'en'; Type = 'exe'; URI = 'https://example.test/a.exe' }
+                    [PSCustomObject]@{ Version = '2'; Architecture = 'x86'; Channel = 'Preview'; Language = 'fr'; Type = 'msi'; URI = 'https://example.test/b.msi' }
+                )
+                Invoke-EwWorkbenchArtifactList -State $state -RebuildFilters
+                $window.WindowStartupLocation = 'Manual'
+                $window.Left = -10000
+                $window.Top = -10000
+                $window.ShowInTaskbar = $false
+                $window.Width = 1700
+                $window.Show()
+                $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                $window.FindName('NavigationColumn').ActualWidth | Should -Be 200
+
+                $window.Width = 1550
+                $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                $window.FindName('NavigationColumn').ActualWidth | Should -Be 64
+                $filters = $state.ArtifactFiltersPanel
+                $filters.Children.Count | Should -BeGreaterThan 1
+                $firstY = $filters.Children[0].TranslatePoint([System.Windows.Point]::new(0, 0), $filters).Y
+                foreach ($filter in $filters.Children) {
+                    $filter.TranslatePoint([System.Windows.Point]::new(0, 0), $filters).Y | Should -Be $firstY
+                }
+
+                $window.Width = 1700
+                $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                $window.FindName('NavigationColumn').ActualWidth | Should -Be 200
             }
             finally {
                 $window.Close()
