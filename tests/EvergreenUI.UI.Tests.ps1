@@ -3431,6 +3431,38 @@ Import-Module -Name '$modulePath' -Force
             }
         }
 
+        It 'matches the restore button style for <Action> in <Mode> mode' -ForEach @(
+            @{ Mode = 'Light'; Action = 'Remove application'; EntireApplication = $true }
+            @{ Mode = 'Dark'; Action = 'Remove application'; EntireApplication = $true }
+            @{ Mode = 'Light'; Action = 'Remove versions'; EntireApplication = $false }
+            @{ Mode = 'Dark'; Action = 'Remove versions'; EntireApplication = $false }
+        ) {
+            InModuleScope EvergreenUI -Parameters @{ Mode = $Mode; Action = $Action; EntireApplication = $EntireApplication; Root = $removalRoot } {
+                $owner = Get-EwWorkbenchWindow
+                $dialog = $null
+                try {
+                    $owner.ThemeMode = [System.Windows.ThemeMode]::$Mode
+                    $owner.Show()
+                    $dialog = New-EwWorkbenchLibraryRemovalDialog -Owner $owner -Path $Root -Name Example -Row @() -EntireApplication $EntireApplication
+                    $dialog.Show()
+                    $dialog.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    $confirm = $dialog.FindName('ConfirmLibraryRemovalButton')
+                    $confirm.Content | Should -Be $Action
+                    $confirm.Style | Should -Be $owner.FindName('SettingsRestoreDefaultsButton').Style
+                    $confirm.Background.Color | Should -Be $dialog.TryFindResource('SystemFillColorCriticalBrush').Color
+                    $confirm.Foreground.Color | Should -Be $dialog.TryFindResource('TextFillColorInverseBrush').Color
+                    $border = $confirm.Template.FindName('ButtonBorder', $confirm)
+                    $border | Should -Not -BeNullOrEmpty
+                    $border.Background.Color | Should -Be $confirm.Background.Color
+                    $dialog.FindName('CancelLibraryRemovalButton').IsDefault | Should -BeTrue
+                }
+                finally {
+                    if ($null -ne $dialog) { $dialog.Close() }
+                    $owner.Close()
+                }
+            }
+        }
+
         It 'keeps long removal previews scrollable with the actions visible' -Skip:$isGitHubRunner {
             InModuleScope EvergreenUI -Parameters @{ Root = $removalRoot } {
                 $owner = Get-EwWorkbenchWindow
@@ -3681,11 +3713,58 @@ Import-Module -Name '$modulePath' -Force
         }
     }
 
+    It 'uses the critical red style for a destructive confirmation action' {
+        InModuleScope EvergreenUI {
+            $owner = Get-EwWorkbenchWindow
+            $dialog = $null
+            try {
+                $owner.Show()
+                $dialog = New-EwWorkbenchConfirmationDialog -Owner $owner `
+                    -Title 'Restore Workbench defaults' `
+                    -Message 'Restore all Workbench settings and UI preferences to their defaults?' `
+                    -DefaultYes $false `
+                    -AcceptText 'Restore defaults' `
+                    -DeclineText 'Cancel' `
+                    -Destructive $true
+                $yesButton = $dialog.FindName('ConfirmationYesButton')
+                $yesButton.Style | Should -Be $dialog.TryFindResource('CriticalButtonStyle')
+                $yesButton.Background.Color |
+                    Should -Be $dialog.TryFindResource('SystemFillColorCriticalBrush').Color
+                $yesButton.Foreground.Color |
+                    Should -Be $dialog.TryFindResource('TextFillColorInverseBrush').Color
+            }
+            finally {
+                if ($null -ne $dialog) { $dialog.Close() }
+                $owner.Close()
+            }
+        }
+    }
+
     It 'uses the Fluent confirmation dialog before restoring Workbench defaults' {
         InModuleScope EvergreenUI {
             $window = Get-EwWorkbenchWindow
             try {
                 $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                $criticalBrush = $window.TryFindResource('SystemFillColorCriticalBrush')
+                $criticalBrush | Should -Not -BeNullOrEmpty
+                $state.SettingsRestoreDefaultsButton.Style |
+                    Should -Be $window.TryFindResource('CriticalButtonStyle')
+                $state.SettingsRestoreDefaultsButton.Background.Color |
+                    Should -Be $criticalBrush.Color
+                $inverseBrush = $window.TryFindResource('TextFillColorInverseBrush')
+                $inverseBrush | Should -Not -BeNullOrEmpty
+                $state.SettingsRestoreDefaultsButton.Foreground.Color |
+                    Should -Be $inverseBrush.Color
+                $mouseOverTrigger = @(
+                    $state.SettingsRestoreDefaultsButton.Template.Triggers |
+                        Where-Object { $_.Property -eq [System.Windows.Controls.Control]::IsMouseOverProperty }
+                )
+                $mouseOverTrigger | Should -Not -BeNullOrEmpty
+                $opacitySetter = @(
+                    $mouseOverTrigger[0].Setters |
+                        Where-Object { $_.Property -eq [System.Windows.FrameworkElement]::OpacityProperty }
+                )
+                $opacitySetter | Should -Not -BeNullOrEmpty
                 Mock Confirm-EwWorkbenchAction { $false }
                 $eventArgs = [System.Windows.RoutedEventArgs]::new(
                     [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
@@ -3696,7 +3775,7 @@ Import-Module -Name '$modulePath' -Force
                 Should -Invoke Confirm-EwWorkbenchAction -Exactly 1 -ParameterFilter {
                     $Title -eq 'Restore Workbench defaults' -and
                     $Message -eq 'Restore all Workbench settings and UI preferences to their defaults?' -and
-                    -not $DefaultYes -and $AcceptText -eq 'Restore defaults' -and $DeclineText -eq 'Cancel'
+                    -not $DefaultYes -and $AcceptText -eq 'Restore defaults' -and $DeclineText -eq 'Cancel' -and $Destructive
                 }
             }
             finally {

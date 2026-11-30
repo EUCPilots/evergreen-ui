@@ -15,6 +15,7 @@
 - Updated local installation confirmations to use the themed Fluent Workbench dialog with explicit **Install** or **Cancel** actions and a safe, non-destructive default.
 - Updated architecture compatibility warnings to use the themed confirmation dialog, with clear **Install anyway** or **Cancel** actions and the same safe default.
 - Updated the Restore Workbench defaults confirmation to use the themed dialog with explicit **Restore defaults** or **Cancel** actions.
+- Styled the Restore Workbench defaults button and its confirmation action, and the Library removal confirmation actions, in red with matching hover and pressed states.
 - Improved local installation confirmation text for singular and plural package lists.
 
 ### Search and artifact controls

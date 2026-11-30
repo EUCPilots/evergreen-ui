@@ -10,9 +10,10 @@ function Confirm-EwWorkbenchAction {
         [Parameter(Mandatory)][string]$Message,
         [Parameter(Mandatory)][bool]$DefaultYes,
         [Parameter()][string]$AcceptText = 'Yes',
-        [Parameter()][string]$DeclineText = 'No'
+        [Parameter()][string]$DeclineText = 'No',
+        [Parameter()][bool]$Destructive = $false
     )
 
-    $dialog = New-EwWorkbenchConfirmationDialog -Owner $Window -Title $Title -Message $Message -DefaultYes $DefaultYes -AcceptText $AcceptText -DeclineText $DeclineText
+    $dialog = New-EwWorkbenchConfirmationDialog -Owner $Window -Title $Title -Message $Message -DefaultYes $DefaultYes -AcceptText $AcceptText -DeclineText $DeclineText -Destructive $Destructive
     return $dialog.ShowDialog() -eq $true
 }

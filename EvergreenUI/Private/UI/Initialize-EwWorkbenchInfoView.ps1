@@ -83,6 +83,7 @@ function Initialize-EwWorkbenchInfoView {
             DefaultYes = $false
             AcceptText = 'Restore defaults'
             DeclineText = 'Cancel'
+            Destructive = $true
         }
         if (-not $confirmed) {
             return
