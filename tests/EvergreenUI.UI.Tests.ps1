@@ -241,6 +241,8 @@ Describe 'Evergreen Workbench WPF shell' {
                 $window.UpdateLayout()
                 $search.ActualHeight | Should -BeGreaterThan 32
                 $actions.ActualHeight | Should -BeGreaterThan 32
+                $actions.ActualHeight | Should -BeGreaterOrEqual ($actions.Content.DesiredSize.Height + $actions.Padding.Top + $actions.Padding.Bottom)
+                $actions.ActualWidth | Should -BeGreaterOrEqual ($actions.Content.DesiredSize.Width + $actions.Padding.Left + $actions.Padding.Right)
                 $search.ActualHeight | Should -BeGreaterOrEqual $icon.ActualHeight
                 foreach ($mode in 'Light', 'Dark') {
                     $window.ThemeMode = [System.Windows.ThemeMode]::$mode
@@ -1881,6 +1883,8 @@ Describe 'Evergreen Workbench WPF shell' {
         @{ Width = 960; Height = 820; FontSize = 12; TrayHeight = 180; Theme = 'Light' }
         @{ Width = 1200; Height = 820; FontSize = 12; TrayHeight = 180; Theme = 'Dark' }
         @{ Width = 960; Height = 820; FontSize = 20; TrayHeight = 180; Theme = 'Light' }
+        @{ Width = 960; Height = 820; FontSize = 24; TrayHeight = 180; Theme = 'Dark' }
+        @{ Width = 960; Height = 820; FontSize = 32; TrayHeight = 180; Theme = 'Light' }
         @{ Width = 960; Height = 660; FontSize = 12; TrayHeight = 600; Theme = 'Dark' }
     ) {
         InModuleScope EvergreenUI -Parameters @{
@@ -1981,22 +1985,48 @@ Describe 'Evergreen Workbench WPF shell' {
                     $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
                     $window.UpdateLayout()
                     $previousRight = 0
+                    $previousBottom = 0
                     $center = $null
+                    $rows = 1
                     foreach ($element in $elements) {
                         $element.IsVisible | Should -BeTrue -Because "the action row is visible when the queue is $phase"
                         $element.ActualWidth | Should -BeGreaterThan 0
                         $position = $element.TranslatePoint([System.Windows.Point]::new(0, 0), $state.AppsPanel)
+                        $elementCenter = $position.Y + ($element.ActualHeight / 2)
+                        if ($null -ne $center -and $elementCenter -gt ($center + 1)) {
+                            [Math]::Round($position.Y - $previousBottom, 1) | Should -BeGreaterOrEqual 0
+                            $previousRight = 0
+                            $previousBottom = 0
+                            $center = $null
+                            $rows++
+                        }
                         [Math]::Round($position.X - $previousRight, 1) | Should -BeGreaterOrEqual 0
                         $previousRight = $position.X + $element.ActualWidth
                         [Math]::Round($previousRight - $state.AppsPanel.ActualWidth, 1) | Should -BeLessOrEqual 0
                         [Math]::Round($position.Y, 1) | Should -BeGreaterOrEqual 0
                         [Math]::Round($position.Y + $element.ActualHeight - $state.AppsPanel.ActualHeight, 1) |
                             Should -BeLessOrEqual 0
-                        $elementCenter = $position.Y + ($element.ActualHeight / 2)
+                        $previousBottom = [Math]::Max($previousBottom, $position.Y + $element.ActualHeight)
                         if ($null -eq $center) {
                             $center = $elementCenter
                         }
                         [Math]::Abs($elementCenter - $center) | Should -BeLessOrEqual 1
+                        if ($element -is [System.Windows.Controls.Button]) {
+                            $text = [System.Windows.Controls.TextBlock]::new()
+                            $text.Text = $element.Content
+                            $text.FontFamily = $element.FontFamily
+                            $text.FontSize = $element.FontSize
+                            $text.FontWeight = $element.FontWeight
+                            $text.Measure([System.Windows.Size]::new([double]::PositiveInfinity, [double]::PositiveInfinity))
+                            $element.ActualHeight | Should -BeGreaterOrEqual ($text.DesiredSize.Height + $element.Padding.Top + $element.Padding.Bottom)
+                            $element.ActualWidth | Should -BeGreaterOrEqual ($text.DesiredSize.Width + $element.Padding.Left + $element.Padding.Right)
+                        }
+                    }
+                    if ($WindowWidth -eq 960 -and $FontSize -ge 24) {
+                        $rows | Should -BeGreaterThan 1 -Because 'large action labels must wrap rather than overflow'
+                    }
+                    if ($FontSize -eq 12) {
+                        $rows | Should -Be 1 -Because 'the normal-size actions fit on one row'
                     }
 
                     if ($phase -eq 'Collapsed') {
