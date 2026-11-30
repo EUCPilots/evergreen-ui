@@ -214,6 +214,49 @@ Describe 'Install architecture review in the Workbench' {
         }
     }
 
+    It 'completes latest-version lookup when background information contains empty messages' {
+        InModuleScope EvergreenUI -Parameters @{ NewRow = $newRow } {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                $row = & $NewRow -Name 'Example'
+                $state.InstallDefinitions.Add($row)
+                $state.ActiveJobId = [guid]::NewGuid()
+                $state.ActiveJobKind = 'InstallVersions'
+                Mock Get-EwJob {
+                    [PSCustomObject]@{
+                        Id = $Id; State = 'Completed'; TerminatingError = $null
+                        Progress = @(); Errors = @()
+                        Information = @(
+                            [System.Management.Automation.InformationRecord]::new($null, 'Evergreen')
+                            [System.Management.Automation.InformationRecord]::new('', 'Evergreen')
+                            [System.Management.Automation.InformationRecord]::new(" `t ", 'Evergreen')
+                            [System.Management.Automation.InformationRecord]::new('Resolving Example artifacts.', 'Evergreen')
+                        )
+                        Output = @([PSCustomObject]@{
+                            DefinitionPath = $row.DefinitionPath; Succeeded = $true; LatestVersion = '2.0'
+                            IsCurrent = $false; VersionsComparable = $true; Error = ''
+                        })
+                    }
+                }
+                Mock Remove-EwJob {}
+
+                Invoke-EwWorkbenchJobMonitor -State $state
+
+                $state.InformationReadIndex | Should -Be 4
+                $row.LatestVersion | Should -Be '2.0'
+                $row.InstallStatus | Should -Be 'Not installed'
+                $state.ActivityLog.Text | Should -Match 'Resolving Example artifacts\.'
+                $state.ActivityLog.Text | Should -Match 'Latest-version lookup completed\.'
+                $state.ActiveJobId | Should -BeNullOrEmpty
+                Should -Invoke Remove-EwJob -Exactly 1
+            }
+            finally {
+                $window.Close()
+            }
+        }
+    }
+
     It 'rejects a latest-version assessment if the Definition changes during resolution' {
         $definitionPath = Join-Path -Path $TestDrive -ChildPath 'Changing\App.json'
         $null = New-Item -Path (Split-Path -Path $definitionPath -Parent) -ItemType Directory -Force
@@ -544,6 +587,63 @@ Describe 'Install architecture review in the Workbench' {
                     Remove-EwJob -Id $state.ActiveJobId -Confirm:$false -ErrorAction SilentlyContinue
                 }
                 $window.Close()
+            }
+        }
+    }
+}
+
+Describe 'Install package confirmation' {
+    It 'uses the Fluent confirmation dialog with a safe default and a formatted package list' {
+        InModuleScope EvergreenUI {
+            Mock Confirm-EwWorkbenchAction { $true }
+            $definitions = @(
+                [PSCustomObject]@{ Name = 'Contoso App' }
+                [PSCustomObject]@{ Name = 'Fabrikam App' }
+            )
+
+            Confirm-EwWorkbenchInstallBatch -Window ([object]::new()) -Definition $definitions |
+                Should -BeTrue
+
+            Should -Invoke Confirm-EwWorkbenchAction -Exactly 1 -ParameterFilter {
+                $Title -eq 'Confirm local installation' -and
+                $Message -eq "Install 2 applications locally?`n`nContoso App`nFabrikam App" -and
+                -not $DefaultYes -and $AcceptText -eq 'Install' -and $DeclineText -eq 'Cancel'
+            }
+        }
+    }
+}
+
+Describe 'Install architecture confirmation' {
+    It 'uses the Fluent confirmation dialog and preserves the architecture review details' {
+        InModuleScope EvergreenUI {
+            Mock Confirm-EwWorkbenchAction { $true }
+            $review = [PSCustomObject]@{
+                Compatibility = [PSCustomObject]@{
+                    RequirementArchitecture = ''
+                    ArtifactArchitecture = ''
+                    OperatingSystemArchitecture = 'arm64'
+                    Warnings = @('The Definition has no architecture requirement.')
+                }
+                Latest = [PSCustomObject]@{
+                    Version = '3.2'
+                    URI = 'https://example.test/installer.exe'
+                }
+            }
+
+            Confirm-EwWorkbenchInstallArchitecture -Window ([object]::new()) -Name 'Contoso App' `
+                -Review $review | Should -BeTrue
+
+            Should -Invoke Confirm-EwWorkbenchAction -Exactly 1 -ParameterFilter {
+                $Title -eq 'Confirm installation architecture' -and
+                $Message -match 'Application: Contoso App' -and
+                $Message -match 'Windows architecture: arm64' -and
+                $Message -match 'Definition requirement: Missing' -and
+                $Message -match 'Artifact architecture: Unknown' -and
+                $Message -match 'Version: 3.2' -and
+                $Message -match 'https://example.test/installer.exe' -and
+                $Message -match 'The Definition has no architecture requirement.' -and
+                $Message -match 'Install this application\?' -and
+                -not $DefaultYes -and $AcceptText -eq 'Install anyway' -and $DeclineText -eq 'Cancel'
             }
         }
     }

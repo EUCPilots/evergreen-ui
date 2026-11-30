@@ -12,7 +12,8 @@ function New-EwWorkbenchConfirmationDialog {
         [Parameter(Mandatory)][bool]$DefaultYes,
         [Parameter()][ValidateSet('YesNo', 'YesNoCancel', 'OK')][string]$Buttons = 'YesNo',
         [Parameter()][string]$AcceptText = 'Yes',
-        [Parameter()][string]$DeclineText = 'No'
+        [Parameter()][string]$DeclineText = 'No',
+        [Parameter()][bool]$Destructive = $false
     )
 
     $moduleRoot = Split-Path -Path $script:ewModulePath -Parent
@@ -74,7 +75,12 @@ function New-EwWorkbenchConfirmationDialog {
             $defaultButton = $yesButton
         }
     }
-    $defaultButton.SetResourceReference([System.Windows.FrameworkElement]::StyleProperty, 'AccentButtonStyle')
+    if ($Destructive) {
+        $yesButton.SetResourceReference([System.Windows.FrameworkElement]::StyleProperty, 'CriticalButtonStyle')
+    }
+    else {
+        $defaultButton.SetResourceReference([System.Windows.FrameworkElement]::StyleProperty, 'AccentButtonStyle')
+    }
     $yesButton.Add_Click({
         if ($Buttons -eq 'YesNoCancel') { $dialog.Tag = [System.Windows.MessageBoxResult]::Yes }
         $dialog.DialogResult = $true

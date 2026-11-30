@@ -137,6 +137,79 @@ Describe 'Local package installation' {
         }
     }
 
+    It 'stages installation files alongside a nested downloaded artifact using <ScriptSource> script' -ForEach @(
+        @{ ScriptSource = 'shared' }
+        @{ ScriptSource = 'definition' }
+    ) {
+        $definitionSource = Join-Path -Path (Split-Path -Path $installDefinitionPath -Parent) -ChildPath 'Source'
+        New-Item -Path $definitionSource -ItemType Directory -Force | Out-Null
+        '{"PackageInformation":{"Version":"1.0","SetupFile":"old.exe"}}' |
+            Set-Content -LiteralPath (Join-Path -Path $definitionSource -ChildPath 'Install.json')
+        $scriptFolder = if ($ScriptSource -eq 'shared') { $installRoot } else { $definitionSource }
+        Set-Content -LiteralPath (Join-Path -Path $scriptFolder -ChildPath 'Install.ps1') -Value 'param()'
+        Set-Content -LiteralPath (Join-Path -Path $definitionSource -ChildPath 'installer.exe') -Value 'old installer'
+        $supportFolder = Join-Path -Path $definitionSource -ChildPath 'Support'
+        New-Item -Path $supportFolder -ItemType Directory -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path -Path $supportFolder -ChildPath 'data.txt') -Value 'support'
+        $workingPath = Join-Path -Path $installRoot -ChildPath 'Downloads'
+        InModuleScope EvergreenUI -Parameters @{ DefinitionPath = $installDefinitionPath; WorkingPath = $workingPath } {
+            Mock Resolve-EwArtifact {
+                [PSCustomObject]@{
+                    Succeeded = $true; Version = '5.2'; URI = 'https://example.test/installer.exe'
+                    ResolvedArtifact = [PSCustomObject]@{ Version = '5.2'; URI = 'https://example.test/installer.exe'; Architecture = 'x64' }
+                    Error = ''
+                }
+            }
+            Mock Invoke-EwArtifactSave {
+                $folder = Join-Path -Path $Path -ChildPath '5.2\x64'
+                $null = New-Item -Path $folder -ItemType Directory -Force
+                $file = Join-Path -Path $folder -ChildPath 'installer.exe'
+                Set-Content -LiteralPath $file -Value 'installer'
+                Get-Item -LiteralPath $file
+            }
+            Mock Confirm-EwInstallArchitecture { $true }
+            Mock Invoke-EwInstallerProcess { [PSCustomObject]@{ ExitCode = 0 } }
+            $result = Install-EwPackage -DefinitionPath $DefinitionPath -WorkingPath $WorkingPath -Confirm:$false
+            $result.Succeeded | Should -BeTrue -Because $result.Error
+            $folder = Join-Path -Path $WorkingPath -ChildPath 'Example\Source\5.2\x64'
+            $result.WorkingDirectory | Should -Be $folder
+            Test-Path -LiteralPath (Join-Path -Path $folder -ChildPath 'Install.ps1') | Should -BeTrue
+            Get-Content -LiteralPath (Join-Path -Path $folder -ChildPath 'installer.exe') | Should -Be 'installer'
+            Get-Content -LiteralPath (Join-Path -Path $folder -ChildPath 'Support\data.txt') | Should -Be 'support'
+            $installJson = Get-Content -LiteralPath (Join-Path -Path $folder -ChildPath 'Install.json') -Raw | ConvertFrom-Json
+            $installJson.PackageInformation.Version | Should -Be '5.2'
+            $installJson.PackageInformation.SetupFile | Should -Be 'installer.exe'
+            Should -Invoke Invoke-EwInstallerProcess -Exactly 1 -ParameterFilter {
+                $WorkingDirectory -eq $folder -and $ScriptPath -eq (Join-Path -Path $folder -ChildPath 'Install.ps1')
+            }
+        }
+    }
+
+    It 'runs a command from the nested artifact directory when no install script exists' {
+        $workingPath = Join-Path -Path $installRoot -ChildPath 'Downloads'
+        InModuleScope EvergreenUI -Parameters @{ DefinitionPath = $installDefinitionPath; WorkingPath = $workingPath } {
+            Mock Resolve-EwArtifact {
+                [PSCustomObject]@{
+                    Succeeded = $true; Version = '5.2'; URI = 'https://example.test/installer.exe'
+                    ResolvedArtifact = [PSCustomObject]@{ Version = '5.2'; URI = 'https://example.test/installer.exe'; Architecture = 'x86' }
+                    Error = ''
+                }
+            }
+            Mock Invoke-EwArtifactSave {
+                $folder = Join-Path -Path $Path -ChildPath '5.2\x64'
+                $null = New-Item -Path $folder -ItemType Directory -Force
+                [PSCustomObject]@{ FullName = Join-Path -Path $folder -ChildPath 'installer.exe' }
+            }
+            Mock Invoke-EwInstallerProcess { [PSCustomObject]@{ ExitCode = 0 } }
+            $result = Install-EwPackage -DefinitionPath $DefinitionPath -WorkingPath $WorkingPath -Confirm:$false
+            $result.Succeeded | Should -BeTrue -Because $result.Error
+            $folder = Join-Path -Path $WorkingPath -ChildPath 'Example\Source\5.2\x64'
+            Should -Invoke Invoke-EwInstallerProcess -Exactly 1 -ParameterFilter {
+                $WorkingDirectory -eq $folder -and [string]::IsNullOrWhiteSpace($ScriptPath) -and $Command -eq 'installer.exe /quiet'
+            }
+        }
+    }
+
     It 'blocks an invalid requirement before resolving or downloading' {
         $definition = Get-Content -LiteralPath $installDefinitionPath -Raw | ConvertFrom-Json
         $definition.RequirementRule.Architecture = 'x64,typo'

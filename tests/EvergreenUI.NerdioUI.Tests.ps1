@@ -528,17 +528,26 @@ Describe 'Nerdio WPF view' {
                 $pathPanel = $window.FindName('NerdioDefinitionsPathPanel')
                 $pathPanel.Parent | Should -Be $shellApps
                 $pathRow = $pathPanel.Children[1]
-                foreach ($control in $state.NerdioDefinitionsPathBox, $state.BrowseNerdioDefinitionsButton, $state.SaveNerdioSettingsButton) {
+                foreach ($control in $state.NerdioDefinitionsPathBox, $state.BrowseNerdioDefinitionsButton, $state.CompareNerdioButton) {
                     $control.Parent | Should -Be $pathRow
                 }
+                $window.FindName('SaveNerdioSettingsButton') | Should -BeNullOrEmpty
+                $divider = $window.FindName('NerdioDefinitionsActionsSeparator')
+                $divider.Parent | Should -Be $pathRow
+                [System.Windows.Controls.Grid]::GetColumn($state.BrowseNerdioDefinitionsButton) | Should -Be 1
+                [System.Windows.Controls.Grid]::GetColumn($divider) | Should -Be 2
+                [System.Windows.Controls.Grid]::GetColumn($state.CompareNerdioButton) | Should -Be 3
                 [System.Windows.Controls.Grid]::GetRow($pathPanel) |
                     Should -BeLessThan ([System.Windows.Controls.Grid]::GetRow($state.NerdioComparisonListView))
+                $rowPoint = $pathRow.TranslatePoint([System.Windows.Point]::new(0, 0), $shellApps)
+                $tablePoint = $state.NerdioComparisonListView.TranslatePoint([System.Windows.Point]::new(0, 0), $shellApps)
+                ($tablePoint.Y - ($rowPoint.Y + $pathRow.ActualHeight)) | Should -Be 12
             }
             finally { $window.Close() }
         }
     }
 
-    It 'shows pruning actions immediately before review with a divider' {
+    It 'separates pruning and batch actions with a divider' {
         InModuleScope EvergreenUI {
             $window = Get-EwWorkbenchWindow
             try {
@@ -552,31 +561,159 @@ Describe 'Nerdio WPF view' {
                 $window.Show()
                 $prune = $state.PruneSelectedNerdioVersionsButton
                 $preview = $state.PruneNerdioVersionsButton
-                $review = $state.ReviewNerdioOutcomeButton
-                $actions = $review.Parent
+                $cancel = $state.CancelNerdioBatchButton
+                $actions = $prune.Parent
                 $prune.Parent | Should -Be $actions
                 $preview.Parent | Should -Be $actions
-                $divider = $actions.Children[$actions.Children.IndexOf($preview) + 1]
-                $divider | Should -BeOfType [System.Windows.Controls.Border]
-                $actions.Children.IndexOf($review) | Should -Be ($actions.Children.IndexOf($divider) + 1)
+                $divider = $window.FindName('NerdioBatchActionsSeparator')
+                $divider.Parent | Should -Be $cancel.Parent
+                $cancel.Parent.Parent | Should -Be $actions
                 foreach ($mode in 'Light', 'Dark') {
                     $window.ThemeMode = [System.Windows.ThemeMode]::$mode
                     $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
                     $window.UpdateLayout()
-                    foreach ($control in $prune, $preview, $divider, $review) {
+                    foreach ($control in $prune, $preview, $divider, $cancel) {
                         $control.IsVisible | Should -BeTrue
                     }
                     $divider.Background | Should -Not -BeNullOrEmpty
                     $prunePoint = $prune.TranslatePoint([System.Windows.Point]::new(0, 0), $state.NerdioPanel)
                     $previewPoint = $preview.TranslatePoint([System.Windows.Point]::new(0, 0), $state.NerdioPanel)
                     $dividerPoint = $divider.TranslatePoint([System.Windows.Point]::new(0, 0), $state.NerdioPanel)
-                    $reviewPoint = $review.TranslatePoint([System.Windows.Point]::new(0, 0), $state.NerdioPanel)
+                    $cancelPoint = $cancel.TranslatePoint([System.Windows.Point]::new(0, 0), $state.NerdioPanel)
                     ($prunePoint.X + $prune.ActualWidth) | Should -BeLessOrEqual $previewPoint.X
                     ($previewPoint.X + $preview.ActualWidth) | Should -BeLessThan $dividerPoint.X
-                    ($dividerPoint.X + $divider.ActualWidth) | Should -BeLessThan $reviewPoint.X
-                    ($reviewPoint.X + $review.ActualWidth) | Should -BeLessOrEqual $state.NerdioPanel.ActualWidth
+                    ($dividerPoint.X + $divider.ActualWidth) | Should -BeLessThan $cancelPoint.X
+                    ($cancelPoint.X + $cancel.ActualWidth) | Should -BeLessOrEqual $state.NerdioPanel.ActualWidth
                     $prunePoint.Y | Should -Be $previewPoint.Y
-                    $previewPoint.Y | Should -Be $reviewPoint.Y
+                    $previewPoint.Y | Should -Be $cancelPoint.Y
+                }
+            }
+            finally { $window.Close() }
+        }
+    }
+
+    It 'places the connection status below the comparison beside the first action' {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                $state.NavNerdio.IsChecked = $true
+                $window.WindowStartupLocation = 'Manual'
+                $window.Left = -10000
+                $window.Top = -10000
+                $window.Show()
+                $toolbar = $window.FindName('NerdioActionsToolbar')
+                $status = $state.NerdioConnectionStatusLabel
+                $prune = $state.PruneSelectedNerdioVersionsButton
+                $status.Parent | Should -Be $toolbar
+                $prune.Parent.Parent | Should -Be $toolbar
+                [System.Windows.Controls.Grid]::GetRow($toolbar) | Should -BeGreaterThan (
+                    [System.Windows.Controls.Grid]::GetRow($state.NerdioComparisonListView))
+                foreach ($width in $window.MinWidth, 1200) {
+                    $window.Width = $width
+                    foreach ($mode in 'Light', 'Dark') {
+                        $window.ThemeMode = [System.Windows.ThemeMode]::$mode
+                        $status.Text = 'Azure and Nerdio connected'
+                        $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                        $window.UpdateLayout()
+                        $statusPoint = $status.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                        $prunePoint = $prune.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                        $statusPoint.X | Should -Be 0
+                        ($statusPoint.X + $status.ActualWidth) | Should -BeLessThan $prunePoint.X
+                        [Math]::Abs(($statusPoint.Y + $status.ActualHeight / 2) - ($prunePoint.Y + $prune.ActualHeight / 2)) |
+                            Should -BeLessThan 5
+                        $status.ToolTip | Should -Be $status.Text
+                    }
+                }
+            }
+            finally { $window.Close() }
+        }
+    }
+
+    It 'keeps long connection status on one line and exposes the full text' {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                $state.NavNerdio.IsChecked = $true
+                $window.WindowStartupLocation = 'Manual'
+                $window.Left = -10000
+                $window.Top = -10000
+                $window.Show()
+                $status = $state.NerdioConnectionStatusLabel
+                $toolbar = $window.FindName('NerdioActionsToolbar')
+                $status.TextWrapping | Should -Be ([System.Windows.TextWrapping]::NoWrap)
+                $status.TextTrimming | Should -Be ([System.Windows.TextTrimming]::CharacterEllipsis)
+                foreach ($width in $window.MinWidth, 1200, 1800) {
+                    $window.Width = $width
+                    foreach ($mode in 'Light', 'Dark') {
+                        $window.ThemeMode = [System.Windows.ThemeMode]::$mode
+                        $status.Text = 'Connected'
+                        $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                        $window.UpdateLayout()
+                        $singleLineHeight = $status.ActualHeight
+                        $status.Text = 'Connected: a-very-long-nerdio-host.example.test / a-long-storage-account-name / container-with-a-long-name'
+                        $window.UpdateLayout()
+                        $status.ActualHeight | Should -Be $singleLineHeight
+                        $status.ActualWidth | Should -BeGreaterThan 220
+                        $status.ActualWidth | Should -BeLessOrEqual 400
+                        $unconstrained = [System.Windows.Controls.TextBlock]::new()
+                        $unconstrained.Text = $status.Text
+                        $unconstrained.FontFamily = $status.FontFamily
+                        $unconstrained.FontSize = $status.FontSize
+                        $unconstrained.FontWeight = $status.FontWeight
+                        $unconstrained.Measure([System.Windows.Size]::new([double]::PositiveInfinity, [double]::PositiveInfinity))
+                        $unconstrained.DesiredSize.Width | Should -BeGreaterThan $status.ActualWidth
+                        $status.ToolTip | Should -Be $status.Text
+                        $statusPoint = $status.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                        $prune = $state.PruneSelectedNerdioVersionsButton
+                        $prunePoint = $prune.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                        ($statusPoint.X + $status.ActualWidth) | Should -BeLessThan $prunePoint.X
+                        $publish = $state.PublishSelectedNerdioButton
+                        $publishPoint = $publish.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                        ($publishPoint.X + $publish.ActualWidth) | Should -BeLessOrEqual $toolbar.ActualWidth
+                    }
+                }
+            }
+            finally { $window.Close() }
+        }
+    }
+
+    It 'places outcome actions below the publishing results table' {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                $state.NavNerdio.IsChecked = $true
+                $window.WindowStartupLocation = 'Manual'
+                $window.Left = -10000
+                $window.Top = -10000
+                $window.Show()
+                $review = $state.ReviewNerdioOutcomeButton
+                $acknowledge = $state.AcknowledgeNerdioOutcomeButton
+                $actions = $window.FindName('NerdioOutcomeActions')
+                $review.Parent | Should -Be $actions
+                $acknowledge.Parent | Should -Be $actions
+                $actions.Parent | Should -Be $state.NerdioPublishResultsListView.Parent
+                [System.Windows.Controls.Grid]::GetRow($actions) | Should -BeGreaterThan (
+                    [System.Windows.Controls.Grid]::GetRow($state.NerdioPublishResultsListView))
+                foreach ($width in 960, 1200) {
+                    $window.Width = $width
+                    foreach ($mode in 'Light', 'Dark') {
+                        $window.ThemeMode = [System.Windows.ThemeMode]::$mode
+                        $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                        $window.UpdateLayout()
+                        $table = $state.NerdioPublishResultsListView
+                        $tablePoint = $table.TranslatePoint([System.Windows.Point]::new(0, 0), $state.NerdioPanel)
+                        $reviewPoint = $review.TranslatePoint([System.Windows.Point]::new(0, 0), $state.NerdioPanel)
+                        $acknowledgePoint = $acknowledge.TranslatePoint([System.Windows.Point]::new(0, 0), $state.NerdioPanel)
+                        $review.IsVisible | Should -BeTrue
+                        $acknowledge.IsVisible | Should -BeTrue
+                        $reviewPoint.Y | Should -BeGreaterThan ($tablePoint.Y + $table.ActualHeight)
+                        ($reviewPoint.X + $review.ActualWidth) | Should -BeLessThan $acknowledgePoint.X
+                        $reviewPoint.Y | Should -Be $acknowledgePoint.Y
+                        ($acknowledgePoint.X + $acknowledge.ActualWidth) | Should -BeLessOrEqual $state.NerdioPanel.ActualWidth
+                    }
                 }
             }
             finally { $window.Close() }
@@ -699,10 +836,8 @@ Describe 'Nerdio WPF view' {
                 $tabs.SelectedIndex = 2
                 $state.NmeHostBox.Text | Should -Be 'nme.test'
                 Should -Invoke Set-EwSetting -Exactly 0
-                $state.SaveNerdioSettingsButton.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))
-                Should -Invoke Set-EwSetting -Exactly 10
                 $state.SaveNerdioSetupButton.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))
-                Should -Invoke Set-EwSetting -Exactly 20
+                Should -Invoke Set-EwSetting -Exactly 10
                 Should -Invoke Set-EwSetting -Exactly 0 -ParameterFilter { $Value -eq 'synthetic-secret' }
                 $state.NerdioAzureIdentity = [PSCustomObject]@{ TenantId = 'tenant'; SubscriptionId = 'sub' }
                 $state.AllowNerdioEvents = $false
@@ -712,6 +847,60 @@ Describe 'Nerdio WPF view' {
                 Invoke-EwWorkbenchNerdioAction -State $state -Action ApiConnect
                 $state.NmeClientSecretBox.Password | Should -Be ''
                 Should -Invoke Start-EwJob -Exactly 1 -ParameterFilter { $Name -eq 'Nerdio ApiConnect' }
+            }
+            finally { $window.Close() }
+        }
+    }
+
+    It 'automatically saves the Shell Apps folder without saving other setup fields' {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                Mock Set-EwSetting {}
+                $state.NmeHostBox.Text = 'unsaved-host'
+                $state.NerdioDefinitionsPathBox.Text = 'C:\ShellApps'
+                $focusArgs = [System.Windows.Input.KeyboardFocusChangedEventArgs]::new(
+                    [System.Windows.Input.Keyboard]::PrimaryDevice, 0, $null, $null)
+                $focusArgs.RoutedEvent = [System.Windows.Input.Keyboard]::LostKeyboardFocusEvent
+                $state.NerdioDefinitionsPathBox.RaiseEvent($focusArgs)
+                $state.Settings.NerdioDefinitionsPath | Should -Be 'C:\ShellApps'
+                Should -Invoke Set-EwSetting -Exactly 1 -ParameterFilter {
+                    $Name -eq 'NerdioDefinitionsPath' -and $Value -eq 'C:\ShellApps'
+                }
+                Should -Invoke Set-EwSetting -Exactly 0 -ParameterFilter { $Name -eq 'NmeHost' }
+                $state.NerdioDestination = [PSCustomObject]@{ ApiOnly = $false }
+                Mock Invoke-EwWorkbenchJob {}
+                $state.CompareNerdioButton.RaiseEvent([System.Windows.RoutedEventArgs]::new(
+                    [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))
+                Should -Invoke Invoke-EwWorkbenchJob -Exactly 1 -ParameterFilter {
+                    $Kind -eq 'NerdioCompare' -and $ArgumentList[0] -eq 'C:\ShellApps'
+                }
+                $state.NerdioDefinitionsPathBox.Text = ''
+                $state.NerdioDefinitionsPathBox.RaiseEvent($focusArgs)
+                $state.Settings.NerdioDefinitionsPath | Should -Be ''
+                Should -Invoke Set-EwSetting -Exactly 1 -ParameterFilter {
+                    $Name -eq 'NerdioDefinitionsPath' -and $Value -eq ''
+                }
+            }
+            finally { $window.Close() }
+        }
+    }
+
+    It 'reports a Shell Apps folder save failure without replacing the saved path' {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                $previous = [string]$state.Settings.NerdioDefinitionsPath
+                Mock Set-EwSetting { throw 'Settings write failed' }
+                $state.NerdioDefinitionsPathBox.Text = 'C:\ShellApps'
+                $focusArgs = [System.Windows.Input.KeyboardFocusChangedEventArgs]::new(
+                    [System.Windows.Input.Keyboard]::PrimaryDevice, 0, $null, $null)
+                $focusArgs.RoutedEvent = [System.Windows.Input.Keyboard]::LostKeyboardFocusEvent
+                $state.NerdioDefinitionsPathBox.RaiseEvent($focusArgs)
+                $state.Settings.NerdioDefinitionsPath | Should -Be $previous
+                $state.ActivityLog.Text | Should -Match 'Could not save Nerdio definitions folder: Settings write failed'
             }
             finally { $window.Close() }
         }

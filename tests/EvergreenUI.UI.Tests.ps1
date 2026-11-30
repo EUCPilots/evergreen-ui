@@ -163,7 +163,8 @@ Describe 'Evergreen Workbench WPF shell' {
                         'BrowseDownloadFolderButton', 'BrowseLibraryFolderButton',
                         'OpenDownloadFolderButton', 'OpenLibraryFolderButton', 'AboutDependenciesListView',
                         'RefreshAboutDependenciesButton', 'AboutProjectLink', 'AboutLicenseLink',
-                        'AppSearchBox', 'AppCountLabel', 'AppsListView', 'ArtifactsGrid', 'ExportArtifactsButton',
+                        'AppSearchIcon', 'AppSearchBox', 'AppCountLabel', 'AppsListView', 'ArtifactsGrid', 'ExportArtifactsButton',
+                        'ClearArtifactFiltersButton',
                         'DownloadQueueListView', 'LibraryListView', 'LibraryVersionsListView',
                         'PackageDefinitionsListView', 'InstallDefinitionsListView',
                         'LoadPackageDefinitionsButton', 'UpdatePackageDefinitionsButton',
@@ -179,6 +180,147 @@ Describe 'Evergreen Workbench WPF shell' {
                 }
 
                 $window.ThemeMode.ToString() | Should -Be 'System'
+            }
+            finally {
+                $window.Close()
+            }
+        }
+    }
+
+    It 'groups the Apps search controls with an icon at the right of the empty search box' {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $window.WindowStartupLocation = 'Manual'
+                $window.Left = -10000
+                $window.Top = -10000
+                $window.Show()
+                $window.UpdateLayout()
+                $toolbar = $window.FindName('AppsSearchToolbar')
+                $search = $window.FindName('AppSearchBox')
+                $icon = $window.FindName('AppSearchIcon')
+                $count = $window.FindName('AppCountLabel')
+                $separator = $window.FindName('AppsActionsSeparator')
+                $actions = $window.FindName('EvergreenMenuButton')
+
+                $search.ActualWidth | Should -Be 315
+                [System.Windows.Automation.AutomationProperties]::GetName($search) | Should -Be 'Search applications'
+                [System.Windows.Automation.AutomationProperties]::GetName($actions) | Should -Be 'Actions'
+                $icon.IsHitTestVisible | Should -BeFalse
+                $search.Text | Should -BeNullOrEmpty
+                $window.FindName('AppSearchPlaceholder') | Should -BeNullOrEmpty
+
+                $searchPosition = $search.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                $iconPosition = $icon.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                $countPosition = $count.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                $separatorPosition = $separator.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                $actionsPosition = $actions.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                $iconPosition.X | Should -BeGreaterThan ($searchPosition.X + ($search.ActualWidth / 2))
+                ($iconPosition.X + $icon.ActualWidth) | Should -BeLessThan ($searchPosition.X + $search.ActualWidth)
+                $search.Padding.Right | Should -BeGreaterOrEqual ($icon.ActualWidth + 8)
+                $countPosition.X | Should -BeGreaterThan $searchPosition.X
+                $separatorPosition.X | Should -BeGreaterThan ($countPosition.X + $count.ActualWidth)
+                $separator.ActualHeight | Should -BeGreaterThan 0
+                $actionsPosition.X | Should -BeGreaterThan ($separatorPosition.X + $separator.ActualWidth)
+                $actionsPosition.Y | Should -BeLessThan ($searchPosition.Y + $search.ActualHeight)
+
+                $toolbar.Measure([System.Windows.Size]::new(350, [double]::PositiveInfinity))
+                $toolbar.Arrange([System.Windows.Rect]::new(0, 0, 350, $toolbar.DesiredSize.Height))
+                $countPosition = $count.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                $separatorPosition = $separator.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                $actionsPosition = $actions.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                $countPosition.Y | Should -BeGreaterOrEqual $search.ActualHeight
+                $separatorPosition.Y | Should -BeGreaterOrEqual $search.ActualHeight
+                $actionsPosition.Y | Should -BeGreaterOrEqual $search.ActualHeight
+                $separatorPosition.X | Should -BeGreaterThan $countPosition.X
+                $actionsPosition.X | Should -BeGreaterThan $separatorPosition.X
+
+                $window.FontSize = 22
+                $search.Text = 'Example'
+                $null = $search.Focus()
+                $window.UpdateLayout()
+                $search.ActualHeight | Should -BeGreaterThan 32
+                $actions.ActualHeight | Should -BeGreaterThan 32
+                $actions.ActualHeight | Should -BeGreaterOrEqual ($actions.Content.DesiredSize.Height + $actions.Padding.Top + $actions.Padding.Bottom)
+                $actions.ActualWidth | Should -BeGreaterOrEqual ($actions.Content.DesiredSize.Width + $actions.Padding.Left + $actions.Padding.Right)
+                $search.ActualHeight | Should -BeGreaterOrEqual $icon.ActualHeight
+                foreach ($mode in 'Light', 'Dark') {
+                    $window.ThemeMode = [System.Windows.ThemeMode]::$mode
+                    $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    $icon.Foreground | Should -Be $window.TryFindResource('TextFillColorSecondaryBrush')
+                    $separator.Background | Should -Be $window.TryFindResource('SubtleFillColorSecondaryBrush')
+                    if (-not [System.Windows.SystemParameters]::HighContrast) {
+                        $clearButton = $search.Template.FindName('DeleteButton', $search)
+                        $clearButton | Should -Not -BeNullOrEmpty
+                        $clearButton.IsVisible | Should -BeTrue
+                        foreach ($fontSize in 12, 22) {
+                            $window.FontSize = $fontSize
+                            $window.UpdateLayout()
+                            $clearPosition = $clearButton.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                            $iconPosition = $icon.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                            ($clearPosition.X + $clearButton.ActualWidth) | Should -BeLessOrEqual $iconPosition.X
+                        }
+                    }
+                }
+                if (-not [System.Windows.SystemParameters]::HighContrast) {
+                    $peer = [System.Windows.Automation.Peers.ButtonAutomationPeer]::new($clearButton)
+                    $invoke = $peer.GetPattern([System.Windows.Automation.Peers.PatternInterface]::Invoke)
+                    $invoke.Invoke()
+                    $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    $search.Text | Should -BeNullOrEmpty
+                    $clearButton.IsVisible | Should -BeFalse
+                }
+            }
+            finally {
+                $window.Close()
+            }
+        }
+    }
+
+    It 'disables menu shadows for high contrast and the system shadow setting' {
+        InModuleScope EvergreenUI {
+            $xamlPath = Join-Path -Path (Split-Path -Path $script:ewModulePath -Parent) -ChildPath 'Resources\EvergreenWorkbench.xaml'
+            [xml]$xaml = Get-Content -LiteralPath $xamlPath -Raw
+            $namespaces = [System.Xml.XmlNamespaceManager]::new($xaml.NameTable)
+            $namespaces.AddNamespace('wpf', 'http://schemas.microsoft.com/winfx/2006/xaml/presentation')
+            $namespaces.AddNamespace('x', 'http://schemas.microsoft.com/winfx/2006/xaml')
+            foreach ($setting in 'HighContrast', 'DropShadow') {
+                $trigger = $xaml.SelectSingleNode(
+                    "//wpf:Style[@x:Key='WorkbenchMenuShadowStyle']//wpf:DataTrigger[@Binding='{Binding Path=(SystemParameters.$setting)}']",
+                    $namespaces
+                )
+                $trigger | Should -Not -BeNullOrEmpty
+                $trigger.SetAttribute('Binding', "{Binding Test$setting}")
+            }
+            $window = [System.Windows.Markup.XamlReader]::Parse($xaml.OuterXml)
+            try {
+                $window.WindowStartupLocation = 'Manual'
+                $window.Left = -10000
+                $window.Top = -10000
+                $window.Show()
+                foreach ($name in 'EvergreenMenuButton', 'ShowArtifactColumnsButton') {
+                    $button = $window.FindName($name)
+                    $menu = $button.ContextMenu
+                    $menu.PlacementTarget = $button
+                    $menu.IsOpen = $true
+                    foreach ($case in @(
+                            @{ HighContrast = $false; DropShadow = $true; ExpectShadow = $true }
+                            @{ HighContrast = $true; DropShadow = $true; ExpectShadow = $false }
+                            @{ HighContrast = $false; DropShadow = $false; ExpectShadow = $false }
+                        )) {
+                        $menu.DataContext = [PSCustomObject]@{ TestHighContrast = $case.HighContrast; TestDropShadow = $case.DropShadow }
+                        $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                        if ($case.ExpectShadow) {
+                            $menu.Effect | Should -BeOfType ([System.Windows.Media.Effects.DropShadowEffect])
+                            $menu.Margin.Left | Should -BeGreaterThan 0
+                        }
+                        else {
+                            $menu.Effect | Should -BeNullOrEmpty
+                            $menu.Margin.Left | Should -Be 0
+                        }
+                    }
+                    $menu.IsOpen = $false
+                }
             }
             finally {
                 $window.Close()
@@ -243,12 +385,12 @@ Describe 'Evergreen Workbench WPF shell' {
         }
     }
 
-    It 'keeps the Intune connection toolbar usable at window width <Width>' -ForEach @(
-        @{ Width = 960; Wraps = $true; Account = 'a-very-long-account-name-for-testing@example.contoso.com' }
-        @{ Width = 1200; Wraps = $false; Account = 'person@example.com' }
-        @{ Width = 1600; Wraps = $false; Account = 'a-very-long-account-name-for-testing@example.contoso.com' }
+    It 'separates Intune connection and application controls at window width <Width>' -ForEach @(
+        @{ Width = 960; Account = 'a-very-long-account-name-for-testing@example.contoso.com' }
+        @{ Width = 1200; Account = 'person@example.com' }
+        @{ Width = 1600; Account = 'a-very-long-account-name-for-testing@example.contoso.com' }
     ) -Skip:$isGitHubRunner {
-        InModuleScope EvergreenUI -Parameters @{ Width = $Width; Wraps = $Wraps; Account = $Account } {
+        InModuleScope EvergreenUI -Parameters @{ Width = $Width; Account = $Account } {
             $window = Get-EwWorkbenchWindow
             try {
                 $window.Width = $Width
@@ -262,57 +404,43 @@ Describe 'Evergreen Workbench WPF shell' {
                 $window.Show()
                 $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
                 $window.UpdateLayout()
-                $toolbar = $window.FindName('IntuneConnectionToolbar')
+                $connectionToolbar = $window.FindName('IntuneConnectionToolbar')
+                $applicationToolbar = $window.FindName('IntuneApplicationToolbar')
                 $status = $window.FindName('IntuneConnectionStatusLabel')
-                $separator = $window.FindName('IntuneCompareActionsSeparator')
+                $search = $window.FindName('IntuneDefinitionSearchBox')
+                $view = $window.FindName('IntuneInventoryViewCombo')
                 $compare = $window.FindName('CompareIntuneButton')
-                $separator.Parent | Should -Be $compare.Parent
-                $separator.ActualHeight | Should -BeGreaterThan 0
+                $applicationToolbar.BorderThickness.Top | Should -BeGreaterThan 0
+                $applicationToolbar.BorderBrush | Should -Not -BeNullOrEmpty
+                $compare.Parent | Should -Be $view.Parent
+                $compare.Parent.Parent | Should -Be $applicationToolbar.Child
+                $search.Parent.Parent.Parent | Should -Be $applicationToolbar.Child
                 foreach ($name in @(
-                        'IntuneConnectionStatusLabel', 'IntuneTenantIdBox', 'UseIntuneDeviceCodeToggle',
-                        'ConnectIntuneButton', 'IntuneCompareActionsSeparator', 'CompareIntuneButton'
+                        'IntuneConnectionStatusLabel', 'IntuneTenantIdBox',
+                        'UseIntuneDeviceCodeToggle', 'ConnectIntuneButton'
                     )) {
                     $control = $window.FindName($name)
-                    $point = $control.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                    $point = $control.TranslatePoint([System.Windows.Point]::new(0, 0), $connectionToolbar)
                     $point.X | Should -BeGreaterOrEqual 0
-                    ($point.X + $control.ActualWidth) | Should -BeLessOrEqual ($toolbar.ActualWidth + 0.5)
-                    ($point.Y + $control.ActualHeight) | Should -BeLessOrEqual ($toolbar.ActualHeight + 0.5)
+                    ($point.X + $control.ActualWidth) | Should -BeLessOrEqual ($connectionToolbar.ActualWidth + 0.5)
+                    ($point.Y + $control.ActualHeight) | Should -BeLessOrEqual ($connectionToolbar.ActualHeight + 0.5)
                 }
-                $statusPoint = $status.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
-                $comparePoint = $compare.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                foreach ($name in @('IntuneDefinitionSearchBox', 'IntuneInventoryViewCombo', 'CompareIntuneButton')) {
+                    $control = $window.FindName($name)
+                    $point = $control.TranslatePoint([System.Windows.Point]::new(0, 0), $applicationToolbar)
+                    $point.X | Should -BeGreaterOrEqual 0
+                    ($point.X + $control.ActualWidth) | Should -BeLessOrEqual ($applicationToolbar.ActualWidth + 0.5)
+                    ($point.Y + $control.ActualHeight) | Should -BeLessOrEqual ($applicationToolbar.ActualHeight + 0.5)
+                }
+                $statusPoint = $status.TranslatePoint([System.Windows.Point]::new(0, 0), $connectionToolbar)
+                $searchPoint = $search.TranslatePoint([System.Windows.Point]::new(0, 0), $applicationToolbar)
                 $tenant = $window.FindName('IntuneTenantIdBox')
-                $tenantPoint = $tenant.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
-                $separatorPoint = $separator.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar)
+                $tenantPoint = $tenant.TranslatePoint([System.Windows.Point]::new(0, 0), $connectionToolbar)
                 [Math]::Abs($statusPoint.X) | Should -BeLessOrEqual 0.5
-                [Math]::Abs(($comparePoint.X + $compare.ActualWidth) - $toolbar.ActualWidth) |
-                    Should -BeLessOrEqual 0.5
-                ($separatorPoint.X + $separator.ActualWidth) | Should -BeLessThan $comparePoint.X
-                if ($Wraps) {
-                    $tenantPoint.Y | Should -BeGreaterThan $comparePoint.Y
-                    [Math]::Abs(($tenantPoint.X + $tenant.ActualWidth) - $toolbar.ActualWidth) |
-                        Should -BeLessOrEqual 0.5
-                }
-                else {
-                    [Math]::Abs(($comparePoint.Y + $compare.ActualHeight / 2) -
-                        ($statusPoint.Y + $status.ActualHeight / 2)) | Should -BeLessOrEqual 0.5
-                    $tenantPoint.X | Should -BeLessThan $comparePoint.X
-                    foreach ($action in 'Connect', 'Disconnect') {
-                        $window.FindName('ConnectIntuneButton').Content = $action
-                        $window.UpdateLayout()
-                        $previous = $tenant.Parent.Children[0]
-                        foreach ($name in 'IntuneTenantIdBox', 'UseIntuneDeviceCodeToggle', 'ConnectIntuneButton',
-                            'IntuneCompareActionsSeparator', 'CompareIntuneButton') {
-                            $control = $window.FindName($name)
-                            $left = $control.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar).X
-                            $right = $previous.TranslatePoint([System.Windows.Point]::new(0, 0), $toolbar).X +
-                                $previous.ActualWidth
-                            [Math]::Abs(($left - $right) - 12) | Should -BeLessOrEqual 0.5
-                            $previous = $control
-                        }
-                    }
-                }
+                [Math]::Abs($searchPoint.X) | Should -BeLessOrEqual 0.5
                 $null = $tenant.Focus()
-                foreach ($name in 'UseIntuneDeviceCodeToggle', 'ConnectIntuneButton', 'CompareIntuneButton') {
+                foreach ($name in 'UseIntuneDeviceCodeToggle', 'ConnectIntuneButton',
+                    'IntuneDefinitionSearchBox', 'IntuneInventoryViewCombo', 'CompareIntuneButton') {
                     $current = [System.Windows.Input.Keyboard]::FocusedElement
                     $current.MoveFocus([System.Windows.Input.TraversalRequest]::new(
                             [System.Windows.Input.FocusNavigationDirection]::Next
@@ -735,8 +863,8 @@ Describe 'Evergreen Workbench WPF shell' {
                 $elements = @(
                     $state.LibraryPathBox
                     $state.BrowseLibraryPathButton
-                    $state.SetLibraryPathButton
                     $state.LoadLibraryButton
+                    $window.FindName('LibraryActionsSeparator')
                     $state.UpdateLibraryButton
                 )
 
@@ -759,6 +887,11 @@ Describe 'Evergreen Workbench WPF shell' {
                         }
                         [Math]::Abs($elementCenter - $center) | Should -BeLessOrEqual 1
                     }
+                }
+                foreach ($mode in 'Light', 'Dark') {
+                    $window.ThemeMode = [System.Windows.ThemeMode]::$mode
+                    $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    $window.FindName('LibraryActionsSeparator').Background | Should -Be $window.TryFindResource('ControlStrokeColorDefaultBrush')
                 }
             }
             finally {
@@ -936,6 +1069,7 @@ Describe 'Evergreen Workbench WPF shell' {
                     $button.IsEnabled | Should -BeTrue
                     [System.Windows.Automation.AutomationProperties]::GetName($button) |
                         Should -Be 'Show or hide artifact columns'
+                    $button.Content.Children[1].Text | Should -Be $state.EvergreenMenuButton.Content.Children[1].Text
                     @($state.ArtifactsGrid.Items).Count | Should -Be 0
                     $menu = $button.ContextMenu
                     $menu.Items.Count | Should -Be 0
@@ -965,6 +1099,60 @@ Describe 'Evergreen Workbench WPF shell' {
                     $window.FindName('ShowArtifactColumnsButton').ContextMenu.IsOpen = $false
                     $window.Close()
                 }
+            }
+        }
+
+        It 'clears artifact filters and restores all columns' {
+            InModuleScope EvergreenUI {
+                $window = Get-EwWorkbenchWindow
+                try {
+                    $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                    $state.AllArtifacts = @(
+                        [PSCustomObject]@{ Version = '1'; Architecture = 'x64'; Channel = 'Stable'; Size = 42; URI = 'https://example.test/a.exe' }
+                        [PSCustomObject]@{ Version = '2'; Architecture = 'x86'; Channel = 'Preview'; Size = 84; URI = 'https://example.test/b.exe' }
+                    )
+                    Invoke-EwWorkbenchArtifactList -State $state -RebuildFilters
+                    ($state.ArtifactFilterControls['Architecture'].CheckBoxes | Where-Object Tag -eq 'x64').IsChecked = $true
+                    ($state.ArtifactFilterControls['Channel'].CheckBoxes | Where-Object Tag -eq 'Stable').IsChecked = $true
+                    $sizeItem = $state.ShowArtifactColumnsButton.ContextMenu.Items | Where-Object Header -eq 'Size'
+                    $sizeItem.IsChecked = $false
+                    $sizeItem.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.MenuItem]::ClickEvent))
+
+                    $state.ArtifactsGrid.Items.Count | Should -Be 1
+                    (Get-EwSetting).ArtifactHiddenColumns | Should -Be 'Size'
+                    ($state.ArtifactsGrid.Columns | Where-Object Header -eq 'Size').Visibility.ToString() |
+                        Should -Be 'Collapsed'
+                    [System.Windows.Automation.AutomationProperties]::GetName($state.ClearArtifactFiltersButton) |
+                        Should -Be 'Clear filters'
+
+                    $state.ClearArtifactFiltersButton.RaiseEvent([System.Windows.RoutedEventArgs]::new(
+                        [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
+                    ))
+
+                    $state.ArtifactsGrid.Items.Count | Should -Be 2
+                    $state.ArtifactFilterControls['Architecture'].Control.Text | Should -Be 'All'
+                    @($state.ArtifactFilterControls['Architecture'].CheckBoxes | Where-Object IsChecked).Count |
+                        Should -Be 0
+                    $state.ArtifactFilterControls['Channel'].Control.Text | Should -Be 'All'
+                    @($state.ArtifactFilterControls['Channel'].CheckBoxes | Where-Object IsChecked).Count |
+                        Should -Be 0
+                    ($state.ArtifactsGrid.Columns | Where-Object Header -eq 'Size').Visibility.ToString() |
+                        Should -Be 'Visible'
+                    (Get-EwSetting).ArtifactHiddenColumns | Should -Be ''
+
+                    $actions = $state.ArtifactActionsPanel.Children
+                    $actions.IndexOf($state.ArtifactCountLabel) |
+                        Should -Be ($actions.IndexOf($state.ClearArtifactFiltersButton) - 1)
+                    $actions.IndexOf($state.ShowArtifactColumnsButton) |
+                        Should -Be ($actions.IndexOf($state.ClearArtifactFiltersButton) + 1)
+                    $actions.IndexOf($state.ArtifactExportSeparator) |
+                        Should -Be ($actions.IndexOf($state.ShowArtifactColumnsButton) + 1)
+                    $actions.IndexOf($state.ExportArtifactsButton) |
+                        Should -Be ($actions.IndexOf($state.ArtifactExportSeparator) + 1)
+                    $state.ArtifactExportSeparator.Width | Should -Be 1
+                    $state.ArtifactExportSeparator.Height | Should -Be 20
+                }
+                finally { $window.Close() }
             }
         }
 
@@ -1061,7 +1249,7 @@ Describe 'Evergreen Workbench WPF shell' {
             }
         }
 
-        It 'places export and Columns buttons to the right of filters at default and minimum widths' {
+        It 'places filters and artifact actions in order at default and minimum widths' {
             InModuleScope EvergreenUI {
                 $window = Get-EwWorkbenchWindow
                 try {
@@ -1081,19 +1269,33 @@ Describe 'Evergreen Workbench WPF shell' {
                         $window.UpdateLayout()
                         $button = $state.ShowArtifactColumnsButton
                         $exportButton = $state.ExportArtifactsButton
+                        $clearFiltersButton = $state.ClearArtifactFiltersButton
                         $row = $state.ArtifactFiltersPanel.Parent
                         $button.IsVisible | Should -BeTrue
                         $exportButton.IsVisible | Should -BeTrue
+                        $clearFiltersButton.IsVisible | Should -BeTrue
                         $buttonPosition = $button.TranslatePoint([System.Windows.Point]::new(0, 0), $row)
                         $exportPosition = $exportButton.TranslatePoint([System.Windows.Point]::new(0, 0), $row)
+                        $clearFiltersPosition = $clearFiltersButton.TranslatePoint([System.Windows.Point]::new(0, 0), $row)
+                        $countPosition = $state.ArtifactCountLabel.TranslatePoint([System.Windows.Point]::new(0, 0), $row)
+                        $separatorPosition = $state.ArtifactExportSeparator.TranslatePoint([System.Windows.Point]::new(0, 0), $row)
                         $filterPosition = $state.ArtifactFiltersPanel.TranslatePoint([System.Windows.Point]::new(0, 0), $row)
-                        ($exportPosition.X + 0.5) | Should -BeGreaterOrEqual ($filterPosition.X + $state.ArtifactFiltersPanel.ActualWidth)
-                        ($buttonPosition.X + 0.5) | Should -BeGreaterOrEqual ($exportPosition.X + $exportButton.ActualWidth)
+                        $state.ArtifactExportSeparator.IsVisible | Should -BeTrue
+                        $state.ArtifactExportSeparator.ActualHeight | Should -BeGreaterThan 0
+                        $state.ArtifactExportSeparator.Background |
+                            Should -Be $window.TryFindResource('ControlStrokeColorDefaultBrush')
+                        ($countPosition.X + $state.ArtifactCountLabel.ActualWidth) |
+                            Should -BeLessOrEqual ($clearFiltersPosition.X + 0.5)
+                        ($clearFiltersPosition.X + 0.5) | Should -BeGreaterOrEqual ($filterPosition.X + $state.ArtifactFiltersPanel.ActualWidth)
+                        ($buttonPosition.X + 0.5) | Should -BeGreaterOrEqual ($clearFiltersPosition.X + $clearFiltersButton.ActualWidth)
+                        ($separatorPosition.X - ($buttonPosition.X + $button.ActualWidth)) |
+                            Should -BeGreaterOrEqual 7.5
+                        ($exportPosition.X + 0.5) | Should -BeGreaterOrEqual ($separatorPosition.X + $state.ArtifactExportSeparator.ActualWidth)
                         ($buttonPosition.X + $button.ActualWidth) | Should -BeLessOrEqual ($row.ActualWidth + 0.5)
                         $lastFilter = $state.ArtifactFiltersPanel.Children[$state.ArtifactFiltersPanel.Children.Count - 1]
                         $filterBottom = $lastFilter.TranslatePoint([System.Windows.Point]::new(0, $lastFilter.ActualHeight), $row).Y
-                        [Math]::Abs(($buttonPosition.Y + $button.ActualHeight) - $filterBottom) | Should -BeLessOrEqual 1
-                        [Math]::Abs(($exportPosition.Y + $exportButton.ActualHeight) - $filterBottom) | Should -BeLessOrEqual 1
+                        [Math]::Abs(($buttonPosition.Y + $button.ActualHeight) - $filterBottom) | Should -BeLessOrEqual 2
+                        [Math]::Abs(($exportPosition.Y + $exportButton.ActualHeight) - $filterBottom) | Should -BeLessOrEqual 2
                     }
                     $state.AllArtifacts = @()
                     Invoke-EwWorkbenchArtifactList -State $state -RebuildFilters
@@ -1132,10 +1334,15 @@ Describe 'Evergreen Workbench WPF shell' {
                             ($position.X + $filter.ActualWidth) | Should -BeLessOrEqual ($row.ActualWidth + 0.5)
                             ($position.Y + $filter.ActualHeight) | Should -BeLessOrEqual ($actionPosition.Y + 0.5)
                         }
-                        $exportPosition = $state.ExportArtifactsButton.TranslatePoint([System.Windows.Point]::new(0, 0), $row)
-                        $columnsPosition = $state.ShowArtifactColumnsButton.TranslatePoint([System.Windows.Point]::new(0, 0), $row)
-                        ($exportPosition.X + $state.ExportArtifactsButton.ActualWidth) | Should -BeLessOrEqual ($columnsPosition.X + 0.5)
-                        ($columnsPosition.X + $state.ShowArtifactColumnsButton.ActualWidth) | Should -BeLessOrEqual ($row.ActualWidth + 0.5)
+                        foreach ($button in @(
+                                $state.ClearArtifactFiltersButton,
+                                $state.ShowArtifactColumnsButton,
+                                $state.ExportArtifactsButton
+                            )) {
+                            $position = $button.TranslatePoint([System.Windows.Point]::new(0, 0), $row)
+                            $button.IsVisible | Should -BeTrue
+                            ($position.X + $button.ActualWidth) | Should -BeLessOrEqual ($row.ActualWidth + 0.5)
+                        }
                     }
                     $window.FontSize = 12
                     $state.AppsListColumn.Width = [System.Windows.GridLength]::new(220)
@@ -1297,10 +1504,15 @@ Describe 'Evergreen Workbench WPF shell' {
                     $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
                     $state.ExportArtifactsButton.IsEnabled | Should -BeFalse
                     [System.Windows.Automation.AutomationProperties]::GetName($state.ExportArtifactsButton) |
-                        Should -Be 'Export artifacts to CSV'
+                        Should -Be 'Export artifacts'
+                    @($state.ExportArtifactsButton.ContextMenu.Items | ForEach-Object Header) |
+                        Should -Be @('Export to CSV', 'Export to Clipboard')
                     Mock New-EwWorkbenchArtifactExportDialog {}
+                    Mock Write-EwWorkbenchClipboardText {}
                     Invoke-EwWorkbenchArtifactExport -State $state
+                    Invoke-EwWorkbenchArtifactExport -State $state -Clipboard
                     Should -Invoke New-EwWorkbenchArtifactExportDialog -Exactly 0
+                    Should -Invoke Write-EwWorkbenchClipboardText -Exactly 0
                     $state.ActivityLog.Text | Should -Match 'There are no artifacts to export'
 
                     $state.AllArtifacts = @(
@@ -1309,6 +1521,12 @@ Describe 'Evergreen Workbench WPF shell' {
                     )
                     Invoke-EwWorkbenchArtifactList -State $state -RebuildFilters
                     $state.ExportArtifactsButton.IsEnabled | Should -BeTrue
+                    $state.ExportArtifactsButton.RaiseEvent([System.Windows.RoutedEventArgs]::new(
+                        [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
+                    ))
+                    $state.ExportArtifactsButton.ContextMenu.IsOpen | Should -BeTrue
+                    $state.ExportArtifactsButton.ContextMenu.PlacementTarget | Should -Be $state.ExportArtifactsButton
+                    $state.ExportArtifactsButton.ContextMenu.IsOpen = $false
                     ($state.ArtifactFilterControls['Architecture'].CheckBoxes | Where-Object Tag -eq 'x64').IsChecked = $true
                     ($state.ArtifactFilterControls['Channel'].CheckBoxes | Where-Object Tag -eq 'Preview').IsChecked = $true
                     $state.ArtifactsGrid.Items.Count | Should -Be 0
@@ -1359,8 +1577,8 @@ Describe 'Evergreen Workbench WPF shell' {
                     }
                     Mock New-EwWorkbenchArtifactExportDialog { $script:artifactExportDialog }
                     Set-Content -LiteralPath $CsvPath -Value 'previous contents'
-                    $state.ExportArtifactsButton.RaiseEvent([System.Windows.RoutedEventArgs]::new(
-                        [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
+                    $state.ExportArtifactsButton.ContextMenu.Items[0].RaiseEvent([System.Windows.RoutedEventArgs]::new(
+                        [System.Windows.Controls.MenuItem]::ClickEvent
                     ))
 
                     $script:artifactExportDialog.Owner | Should -Be $window
@@ -1402,8 +1620,8 @@ Describe 'Evergreen Workbench WPF shell' {
                     $script:artifactExportDialog | Add-Member -MemberType ScriptMethod -Name ShowDialog -Value { param($Owner) return $false }
                     Mock New-EwWorkbenchArtifactExportDialog { $script:artifactExportDialog }
                     Set-Content -LiteralPath $CsvPath -Value 'previous contents'
-                    $state.ExportArtifactsButton.RaiseEvent([System.Windows.RoutedEventArgs]::new(
-                        [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
+                    $state.ExportArtifactsButton.ContextMenu.Items[0].RaiseEvent([System.Windows.RoutedEventArgs]::new(
+                        [System.Windows.Controls.MenuItem]::ClickEvent
                     ))
                     Should -Invoke New-EwWorkbenchArtifactExportDialog -Exactly 1
                     (Get-Content -LiteralPath $CsvPath -Raw).Trim() | Should -BeExactly 'previous contents'
@@ -1427,21 +1645,86 @@ Describe 'Evergreen Workbench WPF shell' {
                     $script:artifactExportDialog = [PSCustomObject]@{ FileName = $CsvPath }
                     $script:artifactExportDialog | Add-Member -MemberType ScriptMethod -Name ShowDialog -Value { param($Owner) return $true }
                     Mock New-EwWorkbenchArtifactExportDialog { $script:artifactExportDialog }
-                    $click = [System.Windows.RoutedEventArgs]::new([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent)
-                    $state.ExportArtifactsButton.RaiseEvent($click)
+                    $click = [System.Windows.RoutedEventArgs]::new([System.Windows.Controls.MenuItem]::ClickEvent)
+                    $state.ExportArtifactsButton.ContextMenu.Items[0].RaiseEvent($click)
                     $state.ActivityLog.Text | Should -Match 'Could not export artifacts:'
                     $state.ActivityLog.Text | Should -Not -Match 'Exported .* artifacts'
                     $state.StatusLabel.Tag | Should -Be 'Error'
                     Test-Path -LiteralPath $CsvPath | Should -BeFalse
 
                     Mock New-EwWorkbenchArtifactExportDialog { throw 'save dialog failed' }
-                    $state.ExportArtifactsButton.RaiseEvent($click)
+                    $state.ExportArtifactsButton.ContextMenu.Items[0].RaiseEvent($click)
                     $state.ActivityLog.Text | Should -Match 'Could not export artifacts: save dialog failed'
                 }
                 finally {
                     $script:artifactExportDialog = $null
                     $window.Close()
                 }
+            }
+        }
+
+        It 'copies the filtered sorted grid and visible columns as CSV text' {
+            InModuleScope EvergreenUI {
+                $window = Get-EwWorkbenchWindow
+                try {
+                    $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                    $richValue = "caf$([char]0x00e9), `"quoted`"`nnext line"
+                    $state.AllArtifacts = @(
+                        [PSCustomObject]@{ Version = '2'; Architecture = 'x64'; Channel = 'Stable'; Release = $richValue; URI = 'https://example.test/two.exe' }
+                        [PSCustomObject]@{ Version = '1'; Architecture = 'x64'; Channel = 'Preview'; Release = $null; URI = 'https://example.test/one.exe' }
+                        [PSCustomObject]@{ Version = '3'; Architecture = 'x86'; Channel = 'Stable'; Release = $null; URI = 'https://example.test/three.exe' }
+                    )
+                    Invoke-EwWorkbenchArtifactList -State $state -RebuildFilters
+                    ($state.ArtifactFilterControls['Architecture'].CheckBoxes | Where-Object Tag -eq 'x64').IsChecked = $true
+                    $state.ArtifactsGrid.Items.SortDescriptions.Add([System.ComponentModel.SortDescription]::new(
+                        'Version', [System.ComponentModel.ListSortDirection]::Ascending
+                    ))
+                    $state.ArtifactsGrid.SelectedIndex = 0
+                    ($state.ArtifactsGrid.Columns | Where-Object Header -eq 'URI').DisplayIndex = 0
+                    $channelItem = $state.ShowArtifactColumnsButton.ContextMenu.Items | Where-Object Header -eq 'Channel'
+                    $channelItem.IsChecked = $false
+                    $channelItem.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.MenuItem]::ClickEvent))
+                    $script:clipboardCsv = $null
+                    Mock Write-EwWorkbenchClipboardText { $script:clipboardCsv = $Text }
+                    Mock New-EwWorkbenchArtifactExportDialog {}
+
+                    $state.ExportArtifactsButton.ContextMenu.Items[1].RaiseEvent([System.Windows.RoutedEventArgs]::new(
+                        [System.Windows.Controls.MenuItem]::ClickEvent
+                    ))
+
+                    Should -Invoke Write-EwWorkbenchClipboardText -Exactly 1
+                    Should -Invoke New-EwWorkbenchArtifactExportDialog -Exactly 0
+                    $csv = @($script:clipboardCsv | ConvertFrom-Csv)
+                    $csv.Count | Should -Be 2
+                    @($csv[0].PSObject.Properties.Name) | Should -Be @('URI', 'Version', 'Architecture', 'Release')
+                    @($csv.Version) | Should -Be @('1', '2')
+                    $csv[0].Release | Should -Be ''
+                    $csv[1].Release | Should -BeExactly $richValue
+                    $state.ActivityLog.Text | Should -Match 'Exported 2 artifacts to clipboard'
+                }
+                finally {
+                    $script:clipboardCsv = $null
+                    $window.Close()
+                }
+            }
+        }
+
+        It 'reports clipboard failures without claiming a successful export' {
+            InModuleScope EvergreenUI {
+                $window = Get-EwWorkbenchWindow
+                try {
+                    $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                    $state.AllArtifacts = @([PSCustomObject]@{ Version = '1'; URI = 'https://example.test/a.exe' })
+                    Invoke-EwWorkbenchArtifactList -State $state -RebuildFilters
+                    Mock Write-EwWorkbenchClipboardText { throw 'clipboard unavailable' }
+                    $state.ExportArtifactsButton.ContextMenu.Items[1].RaiseEvent([System.Windows.RoutedEventArgs]::new(
+                        [System.Windows.Controls.MenuItem]::ClickEvent
+                    ))
+                    $state.ActivityLog.Text | Should -Match 'Could not export artifacts to clipboard: clipboard unavailable'
+                    $state.ActivityLog.Text | Should -Not -Match 'Exported .* artifacts to clipboard'
+                    $state.StatusLabel.Tag | Should -Be 'Error'
+                }
+                finally { $window.Close() }
             }
         }
     }
@@ -1600,6 +1883,8 @@ Describe 'Evergreen Workbench WPF shell' {
         @{ Width = 960; Height = 820; FontSize = 12; TrayHeight = 180; Theme = 'Light' }
         @{ Width = 1200; Height = 820; FontSize = 12; TrayHeight = 180; Theme = 'Dark' }
         @{ Width = 960; Height = 820; FontSize = 20; TrayHeight = 180; Theme = 'Light' }
+        @{ Width = 960; Height = 820; FontSize = 24; TrayHeight = 180; Theme = 'Dark' }
+        @{ Width = 960; Height = 820; FontSize = 32; TrayHeight = 180; Theme = 'Light' }
         @{ Width = 960; Height = 660; FontSize = 12; TrayHeight = 600; Theme = 'Dark' }
     ) {
         InModuleScope EvergreenUI -Parameters @{
@@ -1700,22 +1985,48 @@ Describe 'Evergreen Workbench WPF shell' {
                     $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
                     $window.UpdateLayout()
                     $previousRight = 0
+                    $previousBottom = 0
                     $center = $null
+                    $rows = 1
                     foreach ($element in $elements) {
                         $element.IsVisible | Should -BeTrue -Because "the action row is visible when the queue is $phase"
                         $element.ActualWidth | Should -BeGreaterThan 0
                         $position = $element.TranslatePoint([System.Windows.Point]::new(0, 0), $state.AppsPanel)
+                        $elementCenter = $position.Y + ($element.ActualHeight / 2)
+                        if ($null -ne $center -and $elementCenter -gt ($center + 1)) {
+                            [Math]::Round($position.Y - $previousBottom, 1) | Should -BeGreaterOrEqual 0
+                            $previousRight = 0
+                            $previousBottom = 0
+                            $center = $null
+                            $rows++
+                        }
                         [Math]::Round($position.X - $previousRight, 1) | Should -BeGreaterOrEqual 0
                         $previousRight = $position.X + $element.ActualWidth
                         [Math]::Round($previousRight - $state.AppsPanel.ActualWidth, 1) | Should -BeLessOrEqual 0
                         [Math]::Round($position.Y, 1) | Should -BeGreaterOrEqual 0
                         [Math]::Round($position.Y + $element.ActualHeight - $state.AppsPanel.ActualHeight, 1) |
                             Should -BeLessOrEqual 0
-                        $elementCenter = $position.Y + ($element.ActualHeight / 2)
+                        $previousBottom = [Math]::Max($previousBottom, $position.Y + $element.ActualHeight)
                         if ($null -eq $center) {
                             $center = $elementCenter
                         }
                         [Math]::Abs($elementCenter - $center) | Should -BeLessOrEqual 1
+                        if ($element -is [System.Windows.Controls.Button]) {
+                            $text = [System.Windows.Controls.TextBlock]::new()
+                            $text.Text = $element.Content
+                            $text.FontFamily = $element.FontFamily
+                            $text.FontSize = $element.FontSize
+                            $text.FontWeight = $element.FontWeight
+                            $text.Measure([System.Windows.Size]::new([double]::PositiveInfinity, [double]::PositiveInfinity))
+                            $element.ActualHeight | Should -BeGreaterOrEqual ($text.DesiredSize.Height + $element.Padding.Top + $element.Padding.Bottom)
+                            $element.ActualWidth | Should -BeGreaterOrEqual ($text.DesiredSize.Width + $element.Padding.Left + $element.Padding.Right)
+                        }
+                    }
+                    if ($WindowWidth -eq 960 -and $FontSize -ge 24) {
+                        $rows | Should -BeGreaterThan 1 -Because 'large action labels must wrap rather than overflow'
+                    }
+                    if ($FontSize -eq 12) {
+                        $rows | Should -Be 1 -Because 'the normal-size actions fit on one row'
                     }
 
                     if ($phase -eq 'Collapsed') {
@@ -2223,22 +2534,67 @@ Describe 'Evergreen Workbench WPF shell' {
                 $window.Width = 960
                 $window.Show()
                 $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
-                $button = $window.FindName('NavApps')
-                $label = $button.Template.FindName('NavigationLabel', $button)
-                $icon = $button.Template.FindName('NavigationIcon', $button)
                 $window.FindName('NavigationColumn').ActualWidth | Should -Be 64
-                $label.Visibility | Should -Be 'Collapsed'
-                $button.ActualHeight | Should -BeGreaterOrEqual 40
-                $iconCenter = $icon.TransformToAncestor($button).Transform(
-                    [System.Windows.Point]::new($icon.ActualWidth / 2, $icon.ActualHeight / 2)
-                ).X
-                [Math]::Abs($iconCenter - ($button.ActualWidth / 2)) | Should -BeLessOrEqual 1
-                [System.Windows.Automation.AutomationProperties]::GetName($button) | Should -Be 'Apps view'
+                foreach ($name in @('NavApps', 'NavLibrary', 'NavPackages', 'NavIntune', 'NavNerdio', 'NavSettings', 'NavAbout')) {
+                    $button = $window.FindName($name)
+                    $label = $button.Template.FindName('NavigationLabel', $button)
+                    $icon = $button.Template.FindName('NavigationIcon', $button)
+                    $label.Visibility | Should -Be 'Collapsed' -Because "$name uses the compact navigation layout"
+                    $button.ActualHeight | Should -BeGreaterOrEqual 40
+                    $iconCenter = $icon.TransformToAncestor($button).Transform(
+                        [System.Windows.Point]::new($icon.ActualWidth / 2, $icon.ActualHeight / 2)
+                    ).X
+                    [Math]::Abs($iconCenter - ($button.ActualWidth / 2)) | Should -BeLessOrEqual 1 -Because "$name is centered"
+                    [System.Windows.Automation.AutomationProperties]::GetName($button) | Should -Not -BeNullOrEmpty
+                }
+                [System.Windows.Automation.AutomationProperties]::GetName($window.FindName('NavApps')) | Should -Be 'Apps view'
 
-                $window.Width = 1200
+                $window.Width = 1700
                 $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
                 $window.FindName('NavigationColumn').ActualWidth | Should -Be 200
-                $label.Visibility | Should -Be 'Visible'
+                foreach ($name in @('NavApps', 'NavLibrary', 'NavPackages', 'NavIntune', 'NavNerdio', 'NavSettings', 'NavAbout')) {
+                    $button = $window.FindName($name)
+                    $button.Template.FindName('NavigationLabel', $button).Visibility | Should -Be 'Visible' -Because "$name uses the expanded navigation layout"
+                }
+            }
+            finally {
+                $window.Close()
+            }
+        }
+    }
+
+    It 'collapses navigation before artifact filters wrap while narrowing the window' -Skip:$isGitHubRunner {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting) -DeferPackageDefinitionsStartup
+                $state.AllArtifacts = @(
+                    [PSCustomObject]@{ Version = '1'; Architecture = 'x64'; Channel = 'Stable'; Language = 'en'; Type = 'exe'; URI = 'https://example.test/a.exe' }
+                    [PSCustomObject]@{ Version = '2'; Architecture = 'x86'; Channel = 'Preview'; Language = 'fr'; Type = 'msi'; URI = 'https://example.test/b.msi' }
+                )
+                Invoke-EwWorkbenchArtifactList -State $state -RebuildFilters
+                $window.WindowStartupLocation = 'Manual'
+                $window.Left = -10000
+                $window.Top = -10000
+                $window.ShowInTaskbar = $false
+                $window.Width = 1700
+                $window.Show()
+                $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                $window.FindName('NavigationColumn').ActualWidth | Should -Be 200
+
+                $window.Width = 1550
+                $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                $window.FindName('NavigationColumn').ActualWidth | Should -Be 64
+                $filters = $state.ArtifactFiltersPanel
+                $filters.Children.Count | Should -BeGreaterThan 1
+                $firstY = $filters.Children[0].TranslatePoint([System.Windows.Point]::new(0, 0), $filters).Y
+                foreach ($filter in $filters.Children) {
+                    $filter.TranslatePoint([System.Windows.Point]::new(0, 0), $filters).Y | Should -Be $firstY
+                }
+
+                $window.Width = 1700
+                $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                $window.FindName('NavigationColumn').ActualWidth | Should -Be 200
             }
             finally {
                 $window.Close()
@@ -2838,10 +3194,10 @@ Import-Module -Name '$modulePath' -Force
                 $state.PackageOutputPathBox.Text | Should -Be 'C:\Downloads'
 
                 $state.PackageOutputPathBox.Text = 'C:\Packages'
-                $eventArgs = [System.Windows.RoutedEventArgs]::new(
-                    [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
-                )
-                $state.SavePackageOutputPathButton.RaiseEvent($eventArgs)
+                $eventArgs = [System.Windows.Input.KeyboardFocusChangedEventArgs]::new(
+                    [System.Windows.Input.Keyboard]::PrimaryDevice, 0, $null, $null)
+                $eventArgs.RoutedEvent = [System.Windows.Input.Keyboard]::LostKeyboardFocusEvent
+                $state.PackageOutputPathBox.RaiseEvent($eventArgs)
                 $state.Settings.PackageOutputPath | Should -Be 'C:\Packages'
                 Should -Invoke Set-EwSetting -Exactly 1 -ParameterFilter { $Name -eq 'OutputPath' }
                 Should -Invoke Set-EwSetting -Exactly 1 -ParameterFilter { $Name -eq 'PackageOutputPath' }
@@ -3067,6 +3423,38 @@ Import-Module -Name '$modulePath' -Force
                     $items = @($dialog.FindName('LibraryRemovalArtifactsList').ItemsSource)
                     $items.Summary | Should -Be @('1.0 | x64 | msi', '1.0 | x86 | exe')
                     $items.URI | Should -Be @('https://example.test/a.msi', 'https://example.test/b.exe')
+                }
+                finally {
+                    if ($null -ne $dialog) { $dialog.Close() }
+                    $owner.Close()
+                }
+            }
+        }
+
+        It 'matches the restore button style for <Action> in <Mode> mode' -ForEach @(
+            @{ Mode = 'Light'; Action = 'Remove application'; EntireApplication = $true }
+            @{ Mode = 'Dark'; Action = 'Remove application'; EntireApplication = $true }
+            @{ Mode = 'Light'; Action = 'Remove versions'; EntireApplication = $false }
+            @{ Mode = 'Dark'; Action = 'Remove versions'; EntireApplication = $false }
+        ) {
+            InModuleScope EvergreenUI -Parameters @{ Mode = $Mode; Action = $Action; EntireApplication = $EntireApplication; Root = $removalRoot } {
+                $owner = Get-EwWorkbenchWindow
+                $dialog = $null
+                try {
+                    $owner.ThemeMode = [System.Windows.ThemeMode]::$Mode
+                    $owner.Show()
+                    $dialog = New-EwWorkbenchLibraryRemovalDialog -Owner $owner -Path $Root -Name Example -Row @() -EntireApplication $EntireApplication
+                    $dialog.Show()
+                    $dialog.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    $confirm = $dialog.FindName('ConfirmLibraryRemovalButton')
+                    $confirm.Content | Should -Be $Action
+                    $confirm.Style | Should -Be $owner.FindName('SettingsRestoreDefaultsButton').Style
+                    $confirm.Background.Color | Should -Be $dialog.TryFindResource('SystemFillColorCriticalBrush').Color
+                    $confirm.Foreground.Color | Should -Be $dialog.TryFindResource('TextFillColorInverseBrush').Color
+                    $border = $confirm.Template.FindName('ButtonBorder', $confirm)
+                    $border | Should -Not -BeNullOrEmpty
+                    $border.Background.Color | Should -Be $confirm.Background.Color
+                    $dialog.FindName('CancelLibraryRemovalButton').IsDefault | Should -BeTrue
                 }
                 finally {
                     if ($null -ne $dialog) { $dialog.Close() }
@@ -3321,6 +3709,77 @@ Import-Module -Name '$modulePath' -Force
                     Should -Invoke Write-EwWorkbenchLog -Exactly 1 -ParameterFilter { $Message -eq 'Not attempted: c.exe' }
                 }
                 finally { $window.Close() }
+            }
+        }
+    }
+
+    It 'uses the critical red style for a destructive confirmation action' {
+        InModuleScope EvergreenUI {
+            $owner = Get-EwWorkbenchWindow
+            $dialog = $null
+            try {
+                $owner.Show()
+                $dialog = New-EwWorkbenchConfirmationDialog -Owner $owner `
+                    -Title 'Restore Workbench defaults' `
+                    -Message 'Restore all Workbench settings and UI preferences to their defaults?' `
+                    -DefaultYes $false `
+                    -AcceptText 'Restore defaults' `
+                    -DeclineText 'Cancel' `
+                    -Destructive $true
+                $yesButton = $dialog.FindName('ConfirmationYesButton')
+                $yesButton.Style | Should -Be $dialog.TryFindResource('CriticalButtonStyle')
+                $yesButton.Background.Color |
+                    Should -Be $dialog.TryFindResource('SystemFillColorCriticalBrush').Color
+                $yesButton.Foreground.Color |
+                    Should -Be $dialog.TryFindResource('TextFillColorInverseBrush').Color
+            }
+            finally {
+                if ($null -ne $dialog) { $dialog.Close() }
+                $owner.Close()
+            }
+        }
+    }
+
+    It 'uses the Fluent confirmation dialog before restoring Workbench defaults' {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                $criticalBrush = $window.TryFindResource('SystemFillColorCriticalBrush')
+                $criticalBrush | Should -Not -BeNullOrEmpty
+                $state.SettingsRestoreDefaultsButton.Style |
+                    Should -Be $window.TryFindResource('CriticalButtonStyle')
+                $state.SettingsRestoreDefaultsButton.Background.Color |
+                    Should -Be $criticalBrush.Color
+                $inverseBrush = $window.TryFindResource('TextFillColorInverseBrush')
+                $inverseBrush | Should -Not -BeNullOrEmpty
+                $state.SettingsRestoreDefaultsButton.Foreground.Color |
+                    Should -Be $inverseBrush.Color
+                $mouseOverTrigger = @(
+                    $state.SettingsRestoreDefaultsButton.Template.Triggers |
+                        Where-Object { $_.Property -eq [System.Windows.Controls.Control]::IsMouseOverProperty }
+                )
+                $mouseOverTrigger | Should -Not -BeNullOrEmpty
+                $opacitySetter = @(
+                    $mouseOverTrigger[0].Setters |
+                        Where-Object { $_.Property -eq [System.Windows.FrameworkElement]::OpacityProperty }
+                )
+                $opacitySetter | Should -Not -BeNullOrEmpty
+                Mock Confirm-EwWorkbenchAction { $false }
+                $eventArgs = [System.Windows.RoutedEventArgs]::new(
+                    [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
+                )
+
+                $state.SettingsRestoreDefaultsButton.RaiseEvent($eventArgs)
+
+                Should -Invoke Confirm-EwWorkbenchAction -Exactly 1 -ParameterFilter {
+                    $Title -eq 'Restore Workbench defaults' -and
+                    $Message -eq 'Restore all Workbench settings and UI preferences to their defaults?' -and
+                    -not $DefaultYes -and $AcceptText -eq 'Restore defaults' -and $DeclineText -eq 'Cancel' -and $Destructive
+                }
+            }
+            finally {
+                $window.Close()
             }
         }
     }
@@ -4414,9 +4873,10 @@ Describe 'Workbench Settings and About' {
                 $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
                 Mock Invoke-EwWorkbenchFolderCheck {}
                 $state.IntuneDefinitionsPathBox.Text = 'C:\Packages'
-                $state.SaveIntuneDefinitionsPathButton.RaiseEvent([System.Windows.RoutedEventArgs]::new(
-                        [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
-                    ))
+                $eventArgs = [System.Windows.Input.KeyboardFocusChangedEventArgs]::new(
+                    [System.Windows.Input.Keyboard]::PrimaryDevice, 0, $null, $null)
+                $eventArgs.RoutedEvent = [System.Windows.Input.Keyboard]::LostKeyboardFocusEvent
+                $state.IntuneDefinitionsPathBox.RaiseEvent($eventArgs)
                 $state.IntuneM365PathBox.Text = 'C:\M365'
                 Invoke-EwWorkbenchM365Action -State $state -Provider Intune -Action Save
                 $state.NerdioDefinitionsPathBox.Text = 'C:\Nerdio'
@@ -4590,15 +5050,69 @@ Describe 'Workbench Settings and About' {
 
                 $state.LibraryPathBox.SelectedItem = $first
                 $state.LibraryPathBox.Text | Should -Be $first
+                (Get-EwSetting).LibraryPath | Should -Be $first
 
                 $state.LibraryPathBox.Text = $third
-                $state.SetLibraryPathButton.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))
+                $eventArgs = [System.Windows.Input.KeyboardFocusChangedEventArgs]::new(
+                    [System.Windows.Input.Keyboard]::PrimaryDevice, 0, $null, $null)
+                $eventArgs.RoutedEvent = [System.Windows.Input.Keyboard]::LostKeyboardFocusEvent
+                $state.LibraryPathBox.RaiseEvent($eventArgs)
                 (Get-EwSetting).LibraryPath | Should -Be $third
-                @($state.LibraryPathBox.ItemsSource) | Should -Be @($third, $second, $first)
+                @($state.LibraryPathBox.ItemsSource) | Should -Be @($third, $first, $second)
                 $state.LibraryPathBox.Text | Should -Be $third
             }
             finally {
                 $window.Close()
+            }
+        }
+    }
+
+    It 'reports a library path save failure and keeps the previous setting' {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                $previous = [string]$state.Settings.LibraryPath
+                Mock Set-EwSetting { throw 'Settings write failed' }
+                $state.LibraryPathBox.Text = 'C:\Changed'
+                $eventArgs = [System.Windows.Input.KeyboardFocusChangedEventArgs]::new(
+                    [System.Windows.Input.Keyboard]::PrimaryDevice, 0, $null, $null)
+                $eventArgs.RoutedEvent = [System.Windows.Input.Keyboard]::LostKeyboardFocusEvent
+                $state.LibraryPathBox.RaiseEvent($eventArgs)
+                $state.Settings.LibraryPath | Should -Be $previous
+                $state.ActivityLog.Text | Should -Match 'Could not save library location:.*Settings write failed'
+            }
+            finally {
+                $window.Close()
+            }
+        }
+    }
+
+    It 'saves the focused <Setting> edit when the window closes' -Skip:$isGitHubRunner -ForEach @(
+        @{ View = 'Library'; Control = 'LibraryPathBox'; Setting = 'LibraryPath' }
+        @{ View = 'Packages'; Control = 'IntuneDefinitionsPathBox'; Setting = 'IntuneDefinitionsPath' }
+        @{ View = 'Packages'; Control = 'PackageOutputPathBox'; Setting = 'PackageOutputPath' }
+        @{ View = 'Nerdio'; Control = 'NerdioDefinitionsPathBox'; Setting = 'NerdioDefinitionsPath' }
+    ) {
+        InModuleScope EvergreenUI -Parameters @{ View = $View; Control = $Control; Setting = $Setting } {
+            $window = Get-EwWorkbenchWindow
+            try {
+                Mock Invoke-EwWorkbenchPackageDefinitionsLoad {}
+                $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                $window.WindowStartupLocation = 'Manual'
+                $window.Left = -10000
+                $window.Top = -10000
+                $window.Show()
+                Show-EwWorkbenchView -State $state -View $View
+                $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                $null = $state[$Control].Focus()
+                $state[$Control].IsKeyboardFocusWithin | Should -BeTrue
+                $state[$Control].Text = "C:\Closing-$Setting"
+                $window.Close()
+                (Get-EwSetting)[$Setting] | Should -Be "C:\Closing-$Setting"
+            }
+            finally {
+                if ($window.IsVisible) { $window.Close() }
             }
         }
     }

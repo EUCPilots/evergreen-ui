@@ -42,7 +42,7 @@ Describe 'Workbench cache invalidation' {
         $defaultCache = Join-Path -Path $caseRoot -ChildPath 'default'
         $catalogEpoch = Join-Path -Path $caseRoot -ChildPath 'catalog-cache-epoch.json'
         $definition = Join-Path -Path $caseRoot -ChildPath 'App.json'
-        @{ Application = @{ Filter = 'Get-EvergreenApp -Name "Example"' } } |
+        @{ Application = @{ Name = 'Example' } } |
             ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $definition -ErrorAction Stop
         InModuleScope EvergreenUI -Parameters @{ Default = $defaultCache; Catalog = $catalogEpoch } {
             $script:testDefaultCache = $Default

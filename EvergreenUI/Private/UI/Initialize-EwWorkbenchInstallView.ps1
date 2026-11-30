@@ -23,13 +23,25 @@ function Initialize-EwWorkbenchInstallView {
     $view = [System.Windows.Data.CollectionViewSource]::GetDefaultView($State.InstallDefinitions)
     $view.Filter = [System.Predicate[object]]({
         param($item)
-        return -not $State.HideIncompatibleInstallToggle.IsChecked -or
-            $null -eq $item.PSObject.Properties['ArchitectureAssessment'] -or
-            $item.ArchitectureAssessment -ne 'Blocked'
+        $query = [string]$State.InstallDefinitionsSearchBox.Text
+        return ([string]::IsNullOrWhiteSpace($query) -or
+            ([string]$item.Name).IndexOf($query, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) -and
+            (-not $State.HideIncompatibleInstallToggle.IsChecked -or
+                $null -eq $item.PSObject.Properties['ArchitectureAssessment'] -or
+                $item.ArchitectureAssessment -ne 'Blocked')
     }.GetNewClosure())
-    $refreshInstallView = { $view.Refresh() }.GetNewClosure()
+    $State.RefreshInstallDefinitionsView = {
+        $view.Refresh()
+        if (-not $State.InstallDefinitionsStale) {
+            $visible = @($view | ForEach-Object { $_ })
+            $validCount = @($visible | Where-Object DefinitionValid -eq 'Yes').Count
+            $State.InstallDefinitionsCountLabel.Text = "$($visible.Count) definitions ($validCount valid)"
+        }
+    }.GetNewClosure()
+    $refreshInstallView = { & $State.RefreshInstallDefinitionsView }.GetNewClosure()
     $State.HideIncompatibleInstallToggle.Add_Checked($refreshInstallView)
     $State.HideIncompatibleInstallToggle.Add_Unchecked($refreshInstallView)
+    $State.InstallDefinitionsSearchBox.Add_TextChanged($refreshInstallView)
     $State.InstallSelectedPackagesButton.IsEnabled = $false
     $State.ResolveInstallVersionsButton.IsEnabled = $false
     $State.InstallDefinitionsListView.Add_SelectionChanged({

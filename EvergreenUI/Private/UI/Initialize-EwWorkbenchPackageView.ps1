@@ -10,6 +10,25 @@ function Initialize-EwWorkbenchPackageView {
 
     $State.PackageDefinitions = [System.Collections.ObjectModel.ObservableCollection[object]]::new()
     $State.PackageDefinitionsListView.ItemsSource = $State.PackageDefinitions
+    $view = [System.Windows.Data.CollectionViewSource]::GetDefaultView($State.PackageDefinitions)
+    $view.Filter = [System.Predicate[object]]({
+        param($item)
+        $query = [string]$State.PackageDefinitionsSearchBox.Text
+        return [string]::IsNullOrWhiteSpace($query) -or
+            ([string]$item.Name).IndexOf($query, [System.StringComparison]::OrdinalIgnoreCase) -ge 0
+    }.GetNewClosure())
+    $State.RefreshPackageDefinitionsView = {
+        param([bool]$UpdateCount)
+        $view.Refresh()
+        if ($UpdateCount) {
+            $visible = @($view | ForEach-Object { $_ })
+            $validCount = @($visible | Where-Object Status -eq 'Valid').Count
+            $State.PackageDefinitionsCountLabel.Text = "$($visible.Count) definitions ($validCount valid)"
+        }
+    }.GetNewClosure()
+    $State.PackageDefinitionsSearchBox.Add_TextChanged({
+        & $State.RefreshPackageDefinitionsView ($State.PackageDefinitionsCountLabel.Text -ne 'Definitions need refresh')
+    }.GetNewClosure())
     $State.PackageDefinitionsLoadAttempted = $false
     $State.PackageDefinitionsLoadPending = $false
     $State.PackageDefinitionsJobPath = ''
@@ -50,10 +69,26 @@ function Initialize-EwWorkbenchPackageView {
         & $State.ModuleInvoker -Name 'Invoke-EwWorkbenchInstallRefresh' -Parameters @{ State = $State }
     }.GetNewClosure())
 
+    $saveDefinitionsPath = {
+        $path = [string]$State.IntuneDefinitionsPathBox.Text
+        if ($path -ceq [string]$State.Settings.IntuneDefinitionsPath) { return }
+        try {
+            & $State.ModuleInvoker -Name 'Set-EwSetting' -Parameters @{ Name = 'IntuneDefinitionsPath'; Value = $path }
+            $State.Settings.IntuneDefinitionsPath = $path
+            & $State.ModuleInvoker -Name 'Write-EwWorkbenchLog' -Parameters @{ State = $State; Message = 'Intune definitions folder saved.' }
+        }
+        catch {
+            & $State.ModuleInvoker -Name 'Write-EwWorkbenchLog' -Parameters @{
+                State = $State
+                Message = "Could not save Intune definitions folder: $($_.Exception.Message)"
+                Level = 'Error'
+            }
+        }
+    }.GetNewClosure()
     $State.IntuneDefinitionsPathBox.Add_LostKeyboardFocus({
+        & $saveDefinitionsPath
         if ($args[1].NewFocus -in @(
                 $State.BrowseIntuneDefinitionsButton,
-                $State.SaveIntuneDefinitionsPathButton,
                 $State.LoadPackageDefinitionsButton
             )) {
             return
@@ -75,30 +110,8 @@ function Initialize-EwWorkbenchPackageView {
         }
         if ($dialog.ShowDialog($State.Window)) {
             $State.IntuneDefinitionsPathBox.Text = $dialog.FolderName
+            & $saveDefinitionsPath
             & $State.ModuleInvoker -Name 'Invoke-EwWorkbenchPackageDefinitionsLoad' -Parameters @{ State = $State; Automatic = $true }
-        }
-    }.GetNewClosure())
-
-    $State.SaveIntuneDefinitionsPathButton.Add_Click({
-        $path = [string]$State.IntuneDefinitionsPathBox.Text
-        try {
-            & $State.ModuleInvoker -Name 'Set-EwSetting' -Parameters @{
-                Name = 'IntuneDefinitionsPath'
-                Value = $path
-            }
-            $State.Settings.IntuneDefinitionsPath = $path
-            & $State.ModuleInvoker -Name 'Write-EwWorkbenchLog' -Parameters @{
-                State = $State
-                Message = 'Intune definitions folder saved.'
-            }
-            & $State.ModuleInvoker -Name 'Invoke-EwWorkbenchPackageDefinitionsLoad' -Parameters @{ State = $State; Automatic = $true }
-        }
-        catch {
-            & $State.ModuleInvoker -Name 'Write-EwWorkbenchLog' -Parameters @{
-                State = $State
-                Message = "Could not save Intune definitions folder: $($_.Exception.Message)"
-                Level = 'Error'
-            }
         }
     }.GetNewClosure())
 
@@ -168,6 +181,30 @@ function Initialize-EwWorkbenchPackageView {
         }
     }.GetNewClosure())
 
+    $savePackageOutputPath = {
+        $path = [string]$State.PackageOutputPathBox.Text
+        if ($path -ceq [string]$State.Settings.PackageOutputPath -or
+            ([string]::IsNullOrWhiteSpace([string]$State.Settings.PackageOutputPath) -and $path -ceq [string]$State.Settings.OutputPath)) {
+            return
+        }
+        try {
+            & $State.ModuleInvoker -Name 'Set-EwSetting' -Parameters @{ Name = 'PackageOutputPath'; Value = $path }
+            $State.Settings.PackageOutputPath = $path
+            & $State.ModuleInvoker -Name 'Write-EwWorkbenchLog' -Parameters @{ State = $State; Message = 'Package output folder saved.' }
+        }
+        catch {
+            & $State.ModuleInvoker -Name 'Write-EwWorkbenchLog' -Parameters @{
+                State = $State
+                Message = "Could not save package output folder: $($_.Exception.Message)"
+                Level = 'Error'
+            }
+        }
+    }.GetNewClosure()
+    $State.PackageOutputPathBox.Add_LostKeyboardFocus({ & $savePackageOutputPath }.GetNewClosure())
+    $State.Window.Add_Closing({
+        if ($State.IntuneDefinitionsPathBox.IsKeyboardFocusWithin) { & $saveDefinitionsPath }
+        if ($State.PackageOutputPathBox.IsKeyboardFocusWithin) { & $savePackageOutputPath }
+    }.GetNewClosure())
     $State.BrowsePackageOutputPathButton.Add_Click({
         $dialog = [Microsoft.Win32.OpenFolderDialog]::new()
         $dialog.Title = 'Select the Intune package output folder'
@@ -177,28 +214,7 @@ function Initialize-EwWorkbenchPackageView {
         }
         if ($dialog.ShowDialog($State.Window)) {
             $State.PackageOutputPathBox.Text = $dialog.FolderName
-        }
-    }.GetNewClosure())
-
-    $State.SavePackageOutputPathButton.Add_Click({
-        $path = [string]$State.PackageOutputPathBox.Text
-        try {
-            & $State.ModuleInvoker -Name 'Set-EwSetting' -Parameters @{
-                Name = 'PackageOutputPath'
-                Value = $path
-            }
-            $State.Settings.PackageOutputPath = $path
-            & $State.ModuleInvoker -Name 'Write-EwWorkbenchLog' -Parameters @{
-                State = $State
-                Message = 'Package output folder saved.'
-            }
-        }
-        catch {
-            & $State.ModuleInvoker -Name 'Write-EwWorkbenchLog' -Parameters @{
-                State = $State
-                Message = "Could not save package output folder: $($_.Exception.Message)"
-                Level = 'Error'
-            }
+            & $savePackageOutputPath
         }
     }.GetNewClosure())
 }

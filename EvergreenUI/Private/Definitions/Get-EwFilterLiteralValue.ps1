@@ -12,7 +12,13 @@ function Get-EwFilterLiteralValue {
     )
 
     if ($Expression -is [System.Management.Automation.Language.ParenExpressionAst]) {
-        return Get-EwFilterLiteralValue -Expression $Expression.Pipeline -Artifact $Artifact
+        $pipeline = $Expression.Pipeline
+        if ($pipeline -isnot [System.Management.Automation.Language.PipelineAst] -or
+            $pipeline.PipelineElements.Count -ne 1 -or
+            $pipeline.PipelineElements[0] -isnot [System.Management.Automation.Language.CommandExpressionAst]) {
+            throw 'Application.Filter parentheses must contain a supported literal expression.'
+        }
+        return Get-EwFilterLiteralValue -Expression $pipeline.PipelineElements[0].Expression -Artifact $Artifact
     }
 
     if ($Expression -is [System.Management.Automation.Language.StringConstantExpressionAst] -or
@@ -59,17 +65,16 @@ function Get-EwFilterLiteralValue {
 
     if ($Expression -is [System.Management.Automation.Language.BinaryExpressionAst]) {
         $operator = [string]$Expression.Operator
-        if ($operator -ieq 'And') {
-            return [bool](Get-EwFilterLiteralValue -Expression $Expression.Left -Artifact $Artifact) -and
-                [bool](Get-EwFilterLiteralValue -Expression $Expression.Right -Artifact $Artifact)
-        }
-        if ($operator -ieq 'Or') {
-            return [bool](Get-EwFilterLiteralValue -Expression $Expression.Left -Artifact $Artifact) -or
-                [bool](Get-EwFilterLiteralValue -Expression $Expression.Right -Artifact $Artifact)
-        }
-
+        # Evaluate both operands so validation also reaches short-circuited branches.
         $left = Get-EwFilterLiteralValue -Expression $Expression.Left -Artifact $Artifact
         $right = Get-EwFilterLiteralValue -Expression $Expression.Right -Artifact $Artifact
+        if ($operator -ieq 'And') {
+            return [bool]$left -and [bool]$right
+        }
+        if ($operator -ieq 'Or') {
+            return [bool]$left -or [bool]$right
+        }
+
         switch ($operator.ToLowerInvariant()) {
             'ieq' { return $left -eq $right }
             'ceq' { return $left -ceq $right }

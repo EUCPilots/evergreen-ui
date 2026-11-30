@@ -178,7 +178,7 @@ function Invoke-EwWorkbenchInstallJobResult {
         }
     }
     $State.InstallActiveItems = @()
-    [System.Windows.Data.CollectionViewSource]::GetDefaultView($State.InstallDefinitions).Refresh()
+    & $State.RefreshInstallDefinitionsView
 
     if (-not $completed) {
         foreach ($item in $State.InstallReviewQueue.ToArray()) {

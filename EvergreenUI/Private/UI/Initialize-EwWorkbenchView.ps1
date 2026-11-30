@@ -79,8 +79,7 @@ function Initialize-EwWorkbenchView {
     }.GetNewClosure()
     $State.ArtifactControlsGrid.Add_SizeChanged({ & $updateArtifactControlsLayout }.GetNewClosure())
     $State.ArtifactActionsPanel.Add_SizeChanged({ & $updateArtifactControlsLayout }.GetNewClosure())
-    $State.EvergreenMenu = [System.Windows.Controls.ContextMenu]::new()
-    $State.EvergreenMenu.Placement = [System.Windows.Controls.Primitives.PlacementMode]::Bottom
+    $State.EvergreenMenu = $State.EvergreenMenuButton.ContextMenu
     $State.EvergreenMenu.PlacementTarget = $State.EvergreenMenuButton
     $State.RefreshAppsButton = [System.Windows.Controls.MenuItem]::new()
     $State.RefreshAppsButton.Header = 'Refresh catalog'
@@ -234,7 +233,12 @@ function Initialize-EwWorkbenchView {
             }
         }
     }.GetNewClosure())
+    $exportMenu = $State.ExportArtifactsButton.ContextMenu
+    $exportMenu.PlacementTarget = $State.ExportArtifactsButton
     $State.ExportArtifactsButton.Add_Click({
+        $exportMenu.IsOpen = $true
+    }.GetNewClosure())
+    $exportMenu.Items[0].Add_Click({
         try {
             & $State.ModuleInvoker -Name 'Invoke-EwWorkbenchArtifactExport' -Parameters @{ State = $State }
         }
@@ -242,6 +246,48 @@ function Initialize-EwWorkbenchView {
             & $State.ModuleInvoker -Name 'Write-EwWorkbenchLog' -Parameters @{
                 State = $State
                 Message = "Could not export artifacts: $($_.Exception.Message)"
+                Level = 'Error'
+            }
+        }
+    }.GetNewClosure())
+    $exportMenu.Items[1].Add_Click({
+        try {
+            & $State.ModuleInvoker -Name 'Invoke-EwWorkbenchArtifactExport' -Parameters @{ State = $State; Clipboard = $true }
+        }
+        catch {
+            & $State.ModuleInvoker -Name 'Write-EwWorkbenchLog' -Parameters @{
+                State = $State
+                Message = "Could not export artifacts to clipboard: $($_.Exception.Message)"
+                Level = 'Error'
+            }
+        }
+    }.GetNewClosure())
+    $State.ClearArtifactFiltersButton.Add_Click({
+        try {
+            $State.AllowFilterEvents = $false
+            try {
+                foreach ($filterState in $State.ArtifactFilterControls.Values) {
+                    foreach ($checkBox in $filterState.CheckBoxes) {
+                        $checkBox.IsChecked = $false
+                    }
+                }
+            }
+            finally {
+                $State.AllowFilterEvents = $true
+            }
+            & $State.ModuleInvoker -Name 'Invoke-EwWorkbenchArtifactList' -Parameters @{ State = $State }
+            $State.ArtifactHiddenColumns.Clear()
+            & $State.ModuleInvoker -Name 'Save-EwWorkbenchUiSetting' -Parameters @{
+                State = $State
+                Name = 'ArtifactHiddenColumns'
+                Value = ''
+            }
+            & $State.ModuleInvoker -Name 'Invoke-EwWorkbenchArtifactColumn' -Parameters @{ State = $State }
+        }
+        catch {
+            & $State.ModuleInvoker -Name 'Write-EwWorkbenchLog' -Parameters @{
+                State = $State
+                Message = "Could not clear artifact filters: $($_.Exception.Message)"
                 Level = 'Error'
             }
         }
@@ -392,20 +438,14 @@ function Initialize-EwWorkbenchView {
         }
     }.GetNewClosure())
 
-    $State.BrowseLibraryPathButton.Add_Click({
-        $dialog = [Microsoft.Win32.OpenFolderDialog]::new()
-        $dialog.Title = 'Select the Evergreen library folder'
-        if (-not [string]::IsNullOrWhiteSpace($State.LibraryPathBox.Text) -and
-            (Test-Path -LiteralPath $State.LibraryPathBox.Text -PathType Container)) {
-            $dialog.InitialDirectory = $State.LibraryPathBox.Text
+    $State.SavingLibraryPath = $false
+    $saveLibraryPath = {
+        $libraryPath = [string]$State.LibraryPathBox.Text
+        if ($State.SavingLibraryPath -or $libraryPath -ceq [string]$State.Settings.LibraryPath) {
+            return
         }
-        if ($dialog.ShowDialog($State.Window)) {
-            $State.LibraryPathBox.Text = $dialog.FolderName
-        }
-    }.GetNewClosure())
-    $State.SetLibraryPathButton.Add_Click({
+        $State.SavingLibraryPath = $true
         try {
-            $libraryPath = [string]$State.LibraryPathBox.Text
             & $State.ModuleInvoker -Name 'Set-EwSetting' -Parameters @{ Name = 'LibraryPath'; Value = $libraryPath }
             $saved = & $State.ModuleInvoker -Name 'Get-EwSetting' -Parameters @{}
             $State.Settings.LibraryPath = [string]$saved.LibraryPath
@@ -419,6 +459,36 @@ function Initialize-EwWorkbenchView {
                 Message = "Could not save library location: $($_.Exception.Message)"
                 Level = 'Error'
             }
+        }
+        finally {
+            $State.SavingLibraryPath = $false
+        }
+    }.GetNewClosure()
+    $State.LibraryPathBox.Add_LostKeyboardFocus({
+        $newFocus = $args[1].NewFocus
+        if ($null -eq $newFocus -or ($newFocus -ne $State.LibraryPathBox -and -not $State.LibraryPathBox.IsAncestorOf($newFocus))) {
+            & $saveLibraryPath
+        }
+    }.GetNewClosure())
+    $State.LibraryPathBox.Add_SelectionChanged({
+        if (-not $State.SavingLibraryPath -and $null -ne $State.LibraryPathBox.SelectedItem) {
+            $State.LibraryPathBox.Text = [string]$State.LibraryPathBox.SelectedItem
+            & $saveLibraryPath
+        }
+    }.GetNewClosure())
+    $State.Window.Add_Closing({
+        if ($State.LibraryPathBox.IsKeyboardFocusWithin) { & $saveLibraryPath }
+    }.GetNewClosure())
+    $State.BrowseLibraryPathButton.Add_Click({
+        $dialog = [Microsoft.Win32.OpenFolderDialog]::new()
+        $dialog.Title = 'Select the Evergreen library folder'
+        if (-not [string]::IsNullOrWhiteSpace($State.LibraryPathBox.Text) -and
+            (Test-Path -LiteralPath $State.LibraryPathBox.Text -PathType Container)) {
+            $dialog.InitialDirectory = $State.LibraryPathBox.Text
+        }
+        if ($dialog.ShowDialog($State.Window)) {
+            $State.LibraryPathBox.Text = $dialog.FolderName
+            & $saveLibraryPath
         }
     }.GetNewClosure())
     Initialize-EwWorkbenchLibraryView -State $State

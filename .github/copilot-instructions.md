@@ -37,7 +37,7 @@ Start-EvergreenWorkbench
 | Jobs | `Start-EwJob`, `Get-EwJob`, `Stop-EwJob`, `Remove-EwJob` | Uses a bounded runspace pool and exposes progress, information, and state-change events. Remove completed jobs with `Remove-EwJob`. |
 | Apps and downloads | `Get-EwApp`, `Get-EwFilterableProperty`, `Save-EwArtifact` | Lists the catalog or resolves artifacts; resolved applications are cached under `Cache\Apps` for 24 hours. `-Force` bypasses and refreshes the cache. |
 | Library | `Get-EwLibrary`, `Update-EwLibrary` | Reads or updates a local Evergreen library. |
-| Definitions | `Get-EwDefinition`, `Resolve-EwArtifact`, `Update-EwDefinition` | Validates App.json files, evaluates the supported `Application.Filter` grammar, and resolves or updates artifacts. |
+| Definitions | `Get-EwDefinition`, `Resolve-EwArtifact`, `Update-EwDefinition` | Validates App.json files and resolves or updates artifacts using supported `Application.Filter` queries, falling back to `Application.Name` only for missing or blank filters; retains architecture matching and language preference. |
 | Local install | `Test-EwDetection`, `Install-EwPackage` | Evaluates File, Registry, and MSI detection rules and supports `ShouldProcess`. |
 | Packages | `New-EwPackage` | Builds Intune Win32 or Microsoft 365 Intune/Nerdio packages; Intune requires optional `IntuneWin32App`. |
 | Authentication | `Connect-EwIntune`, `Disconnect-EwIntune`, `Connect-EwNerdio`, `Disconnect-EwNerdio` | Loads provider modules only when the corresponding provider is requested. |
@@ -61,6 +61,7 @@ Evergreen is required. `IntuneWin32App`, `Microsoft.Graph.Authentication`,
 - WPF assemblies and controls are loaded only when the UI starts.
 - XAML lives in `EvergreenUI\Resources\EvergreenWorkbench.xaml`. Private UI helpers and view event wiring live in `EvergreenUI\Private\UI\`.
 - WPF requires STA. Start long operations with `Start-EwJob`; poll snapshots through the UI dispatcher timer and update controls only on the UI thread. Never access controls from a worker runspace.
+- When implementing or changing a Workbench search box, follow the Apps search box pattern in `.github\instructions\dotnet-wpf.instructions.md`, including its XAML, event wiring, and clear-button handling.
 
 ### Navigation and Workflows
 

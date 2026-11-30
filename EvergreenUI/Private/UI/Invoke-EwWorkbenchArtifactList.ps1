@@ -93,6 +93,17 @@ function Invoke-EwWorkbenchArtifactList {
                             & $State.ModuleInvoker -Name 'Invoke-EwWorkbenchArtifactList' -Parameters @{ State = $State }
                         }
                     }.GetNewClosure())
+                    $control.Add_DropDownOpened({
+                        param($eventSource)
+                        $popup = $eventSource.Template.FindName('PART_Popup', $eventSource)
+                        if ($popup -is [System.Windows.Controls.Primitives.Popup] -and $popup.Child -is [System.Windows.FrameworkElement] -and
+                            $popup.Child.Effect -is [System.Windows.Media.Effects.DropShadowEffect]) {
+                            $popup.Child.Margin = [System.Windows.Thickness]::new(16, 16, 16, 22)
+                            $widthBinding = [System.Windows.Data.Binding]::new('ActualWidth')
+                            $widthBinding.Source = $eventSource
+                            $null = $popup.Child.SetBinding([System.Windows.FrameworkElement]::MinWidthProperty, $widthBinding)
+                        }
+                    })
                     $null = $group.Children.Add($control)
                     $null = $State.ArtifactFiltersPanel.Children.Add($group)
                     $State.ArtifactFilterControls[$filter.Name] = @{ Control = $control; CheckBoxes = $checkBoxes }

@@ -1,8 +1,48 @@
 # Changelog
 
+## [2.1.0]
+
+### Artifact resolution
+
+- Fixed App.json workflows selecting preview releases or incorrect installer variants by restoring supported `Application.Filter` queries across definition updates, installation, packaging, and Intune. Missing or blank filters query `Application.Name`; architecture matching and the language preference remain in effect.
+- Supported `Select-Object -First 1` filters retain the first filtered result. Unsupported filters and filters with no matching artifacts report errors instead of falling back to another release.
+- Cached results from the previous name-only Artifact resolution policy are bypassed automatically. `RequirementRule.Architecture` continues to control local installation and Intune OS eligibility.
+- Artifact resolution now uses the definition's `Application.Architecture` when Evergreen omits architecture metadata, including in compatibility checks and the Install table. Cached failures from the previous strict architecture check are bypassed; explicitly conflicting Evergreen architectures remain excluded.
+- Fixed Find latest versions closing the Workbench when a background query emits an empty information message. Empty information records are skipped while meaningful messages and lookup results continue to be processed.
+
+### Workbench dialogs
+
+- Updated local installation confirmations to use the themed Fluent Workbench dialog with explicit **Install** or **Cancel** actions and a safe, non-destructive default.
+- Updated architecture compatibility warnings to use the themed confirmation dialog, with clear **Install anyway** or **Cancel** actions and the same safe default.
+- Updated the Restore Workbench defaults confirmation to use the themed dialog with explicit **Restore defaults** or **Cancel** actions.
+- Styled the Restore Workbench defaults button and its confirmation action, and the Library removal confirmation actions, in red with matching hover and pressed states.
+- Improved local installation confirmation text for singular and plural package lists.
+
+### Search and artifact controls
+
+- Fixed the Apps search Actions button and download actions clipping larger text, and allowed download actions to wrap when space is limited.
+- Limited the Nerdio connection status width so long status messages leave room for actions.
+- Added an Apps export menu with an option to copy the displayed artifact rows and visible columns to the clipboard as CSV.
+- Refined the Apps search toolbar with a wrapping layout, search icon, application count, and compact Actions menu with dropdown chevrons.
+- Aligned the Intune definition and app search controls with the Apps search layout.
+- Added live definition search to the Packages Definitions and Install tabs.
+- Added a **Clear filters** action that restores all artifact filters and hidden columns, including the saved column visibility setting.
+- Unified Workbench menu and dropdown shadows and added high-contrast and no-drop-shadow fallbacks.
+
+### Local installation
+
+- Stages install files in the downloaded artifact directory and runs local installation from that directory.
+- Preserves a downloaded installer when a definition's Source folder contains a file with the same name.
+
+### Workbench layout and settings
+
+- Saves Library, package definition, package output, and Nerdio definition folder paths automatically after editing or choosing a folder, including when closing the window.
+- Collapses the navigation pane below 1600 units and applies the compact layout to all navigation buttons, leaving more room for artifact filters.
+- Standardized button sizes and padding across Workbench views and rounded the Apps queue count badge.
+- Moved the artifact count beside its filters, placed Install actions above the definitions list, and left-aligned package definition details.
+- Moved Intune comparison into the application toolbar and reorganized Nerdio comparison, publishing, and outcome controls.
+
 ## [2.0.10]
-
-
 
 ### High-level feature set
 

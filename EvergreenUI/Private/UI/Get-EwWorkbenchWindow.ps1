@@ -44,10 +44,33 @@ function Get-EwWorkbenchWindow {
         Write-Warning -Message "EvergreenUI: Could not load the Workbench window icon from ${iconPath}: $($_.Exception.Message)"
     }
 
+    $templateDescriptor = [System.ComponentModel.DependencyPropertyDescriptor]::FromProperty(
+        [System.Windows.Controls.Control]::TemplateProperty, [System.Windows.Controls.TextBox]
+    )
+    $positionSearchClearButton = [System.EventHandler]{
+        param($eventSource)
+        $null = $eventSource.ApplyTemplate()
+        if ($null -ne $eventSource.Template) {
+            $clearButton = $eventSource.Template.FindName('DeleteButton', $eventSource)
+            if ($clearButton -is [System.Windows.Controls.Button]) {
+                $clearButton.Margin = [System.Windows.Thickness]::new(0, 4, 36, 4)
+            }
+        }
+    }
+    foreach ($name in @('AppSearchBox', 'IntuneDefinitionSearchBox', 'PackageDefinitionsSearchBox', 'InstallDefinitionsSearchBox')) {
+        $searchBox = $window.FindName($name)
+        $templateDescriptor.AddValueChanged($searchBox, $positionSearchClearButton)
+        $window.Add_Loaded({
+            $positionSearchClearButton.Invoke($searchBox, [EventArgs]::Empty)
+        }.GetNewClosure())
+        $window.Add_Closed({
+            $templateDescriptor.RemoveValueChanged($searchBox, $positionSearchClearButton)
+        }.GetNewClosure())
+    }
+
     $navigationColumn = $window.FindName('NavigationColumn')
     $navigationPane = $window.FindName('NavigationPane')
     $navigationBrand = $window.FindName('NavigationBrand')
-    $navigationScroll = $window.FindName('NavigationScrollViewer')
     $navigationItems = $window.FindName('NavigationItems')
     $navigationStack = $window.FindName('NavigationItemsStack')
     $navigationFooter = $window.FindName('NavigationFooter')
@@ -79,11 +102,11 @@ function Get-EwWorkbenchWindow {
         Initialize-EwWorkbenchProviderTab -Tabs $window.FindName($name)
     }
     $window.Add_SizeChanged({
-        $compact = $args[0].ActualWidth -lt 1100
+        $compact = $args[0].ActualWidth -lt 1600
         $navigationColumn.Width = [System.Windows.GridLength]::new($(if ($compact) { 64 } else { 200 }))
         $navigationPane.Padding = [System.Windows.Thickness]::new($(if ($compact) { 4 } else { 16 }))
         $navigationBrand.Visibility = if ($compact) { 'Collapsed' } else { 'Visible' }
-        $navigationScroll.Tag = $compact
+        $navigationItems.Tag = $compact
     }.GetNewClosure())
 
     $activityLog = $window.FindName('ActivityLog')

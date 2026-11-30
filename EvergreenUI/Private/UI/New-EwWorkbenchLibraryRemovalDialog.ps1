@@ -61,6 +61,7 @@ function New-EwWorkbenchLibraryRemovalDialog {
     )
     $confirmButton = $dialog.FindName('ConfirmLibraryRemovalButton')
     $confirmButton.Content = if ($EntireApplication) { 'Remove application' } else { 'Remove versions' }
+    $confirmButton.Style = $Owner.FindResource('CriticalButtonStyle')
     $confirmButton.Add_Click({
         $dialog.DialogResult = $true
     }.GetNewClosure())

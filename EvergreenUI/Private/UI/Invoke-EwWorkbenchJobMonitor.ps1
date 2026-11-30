@@ -100,6 +100,9 @@ function Invoke-EwWorkbenchJobMonitor {
         $information = $job.Information[$State.InformationReadIndex]
         $State.InformationReadIndex++
         $message = [string]$information.MessageData
+        if ([string]::IsNullOrWhiteSpace($message)) {
+            continue
+        }
         if ($State.ActiveJobKind -like 'Nerdio*' -or $State.ActiveJobKind -eq 'M365') { $message = $message -replace 'https?://\S+', '[URL omitted]' }
         Write-EwWorkbenchLog -State $State -Message $message
     }
@@ -211,7 +214,7 @@ function Invoke-EwWorkbenchJobMonitor {
                     $State.PackageDefinitions.Add($definition)
                 }
                 $validCount = @($State.PackageDefinitions | Where-Object Status -eq 'Valid').Count
-                $State.PackageDefinitionsCountLabel.Text = "$($State.PackageDefinitions.Count) definitions ($validCount valid)"
+                & $State.RefreshPackageDefinitionsView $true
                 $State.UpdatePackageDefinitionsButton.IsEnabled = $validCount -gt 0
                 Write-EwWorkbenchLog -State $State -Message "Loaded $($State.PackageDefinitions.Count) Intune definitions ($validCount valid)."
             }
@@ -236,7 +239,7 @@ function Invoke-EwWorkbenchJobMonitor {
                     $State.PackageDefinitions.Add($definition)
                 }
                 $validCount = @($State.PackageDefinitions | Where-Object Status -eq 'Valid').Count
-                $State.PackageDefinitionsCountLabel.Text = "$($State.PackageDefinitions.Count) definitions ($validCount valid)"
+                & $State.RefreshPackageDefinitionsView $true
                 $State.UpdatePackageDefinitionsButton.IsEnabled = $validCount -gt 0
             }
             'InstallDefinitions' {
@@ -250,14 +253,14 @@ function Invoke-EwWorkbenchJobMonitor {
                 }
                 $State.InstallDefinitionsStale = $false
                 $State.InstallRefreshPending = $false
-                foreach ($definition in $State.InstallDefinitions) {
+                foreach ($definition in $State.InstallDefinitionsListView.Items) {
                     if ($definition.DefinitionPath -in $State.InstallSelectedDefinitionPaths) {
                         $null = $State.InstallDefinitionsListView.SelectedItems.Add($definition)
                     }
                 }
                 $State.InstallSelectedDefinitionPaths = @()
                 $validCount = @($State.InstallDefinitions | Where-Object DefinitionValid -eq 'Yes').Count
-                $State.InstallDefinitionsCountLabel.Text = "$($State.InstallDefinitions.Count) definitions ($validCount valid)"
+                & $State.RefreshInstallDefinitionsView
                 $State.ResolveInstallVersionsButton.IsEnabled = $validCount -gt 0
                 Write-EwWorkbenchLog -State $State -Message "Checked local installation status for $validCount valid definitions. Find latest versions separately."
             }
@@ -307,7 +310,7 @@ function Invoke-EwWorkbenchJobMonitor {
                         $row.InstallAction = 'Update'
                     }
                 }
-                [System.Windows.Data.CollectionViewSource]::GetDefaultView($State.InstallDefinitions).Refresh()
+                & $State.RefreshInstallDefinitionsView
                 Write-EwWorkbenchLog -State $State -Message 'Latest-version lookup completed.'
             }
             'IntuneConnect' {

@@ -11,6 +11,25 @@
         ThemeMode="System"
         Background="{DynamicResource ApplicationBackgroundBrush}">
     <Window.Resources>
+        <Style x:Key="WorkbenchMenuShadowStyle" TargetType="{x:Type ContextMenu}"
+               BasedOn="{StaticResource DefaultContextMenuStyle}">
+            <Setter Property="Margin" Value="16,16,16,22" />
+            <Setter Property="Effect">
+                <Setter.Value>
+                    <DropShadowEffect BlurRadius="20" Direction="270" Opacity="0.25" ShadowDepth="6" />
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True">
+                    <Setter Property="Margin" Value="0" />
+                    <Setter Property="Effect" Value="{x:Null}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Path=(SystemParameters.DropShadow)}" Value="False">
+                    <Setter Property="Margin" Value="0" />
+                    <Setter Property="Effect" Value="{x:Null}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
         <Style x:Key="WorkbenchGridTextStyle"
                TargetType="{x:Type TextBlock}"
                BasedOn="{x:Static DataGridTextColumn.DefaultElementStyle}">
@@ -30,6 +49,46 @@
             <Setter Property="FontSize" Value="14" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Padding" Value="0" />
+        </Style>
+        <Style TargetType="{x:Type Button}"
+               BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Padding" Value="12,4" />
+        </Style>
+        <Style x:Key="CriticalButtonStyle" TargetType="{x:Type Button}"
+               BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Padding" Value="12,4" />
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorInverseBrush}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="ButtonBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4">
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.90" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.75" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.5" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style x:Key="ProviderTabItemStyle" TargetType="{x:Type TabItem}">
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
@@ -232,7 +291,7 @@
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.5" />
                             </Trigger>
-                            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType={x:Type ScrollViewer}}}"
+                            <DataTrigger Binding="{Binding Tag, ElementName=NavigationItems}"
                                          Value="True">
                                 <Setter TargetName="NavigationLabel" Property="Visibility" Value="Collapsed" />
                                 <Setter TargetName="NavigationIcon" Property="Grid.Column" Value="0" />
@@ -359,7 +418,7 @@
                                     <Border DockPanel.Dock="Right"
                                             x:Name="AppsQueueCountBadge"
                                             Background="{DynamicResource AccentFillColorDefaultBrush}"
-                                            CornerRadius="8"
+                                            CornerRadius="12"
                                             Padding="8,4"
                                             Margin="8,0,0,0"
                                             Visibility="Collapsed">
@@ -487,30 +546,49 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <Grid Grid.Row="0" Margin="0,0,0,12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBox x:Name="AppSearchBox"
-                                 MinWidth="220"
-                                 Height="32"
-                                 VerticalContentAlignment="Center"
-                                 Margin="0,0,12,0"
-                                 ToolTip="Search the application catalog"
-                                 AutomationProperties.Name="Search applications" />
-                        <TextBlock x:Name="AppCountLabel"
-                                   Grid.Column="1"
-                                   Text="0 applications"
-                                   VerticalAlignment="Center"
-                                   Margin="0,0,12,0" />
-                        <Button x:Name="EvergreenMenuButton"
-                                Grid.Column="2"
-                                Content="Actions..."
-                                Padding="12,4"
-                                ToolTip="Refresh the catalog or manage Evergreen data and the Workbench cache" />
-                    </Grid>
+                    <WrapPanel x:Name="AppsSearchToolbar" Grid.Row="0" Margin="0,0,0,12">
+                        <Grid Width="315" MinHeight="32" Margin="0,0,12,4">
+                            <TextBox x:Name="AppSearchBox"
+                                     Padding="8,4,32,4"
+                                     VerticalContentAlignment="Center"
+                                     ToolTip="Search the application catalog"
+                                     AutomationProperties.Name="Search applications" />
+                            <TextBlock x:Name="AppSearchIcon"
+                                       Text="&#xE721;"
+                                       FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                       FontSize="16"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                       HorizontalAlignment="Right"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,10,0"
+                                       IsHitTestVisible="False" />
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                            <TextBlock x:Name="AppCountLabel"
+                                       Text="0 applications"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                       VerticalAlignment="Center" />
+                            <Border x:Name="AppsActionsSeparator"
+                                    Width="1"
+                                    Margin="12,4"
+                                    Background="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                            <Button x:Name="EvergreenMenuButton"
+                                    Height="Auto"
+                                    MinHeight="32"
+                                    Padding="12,4"
+                                    ToolTip="Refresh the catalog or manage Evergreen data and the Workbench cache"
+                                    AutomationProperties.Name="Actions">
+                                <Button.ContextMenu>
+                                    <ContextMenu Placement="Bottom" Style="{StaticResource WorkbenchMenuShadowStyle}" />
+                                </Button.ContextMenu>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="Actions" VerticalAlignment="Center" />
+                                    <TextBlock Text="&#xE70D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                               FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </WrapPanel>
                     <Grid Grid.Row="1">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="*" />
@@ -543,7 +621,7 @@
                                                     FontFamily="Segoe Fluent Icons"
                                                     FontSize="16"
                                                     HorizontalAlignment="Center"
-                                                    Padding="4,0"
+                                                    Padding="12,4"
                                                     Background="Transparent"
                                                     BorderThickness="0"
                                                     ToolTip="Toggle favourite"
@@ -551,6 +629,7 @@
                                                 <Button.Style>
                                                     <Style TargetType="{x:Type Button}"
                                                            BasedOn="{StaticResource {x:Type Button}}">
+                                                        <Setter Property="Height" Value="32" />
                                                         <Setter Property="Content" Value="&#xE734;" />
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding IsFavourite}" Value="True">
@@ -603,19 +682,54 @@
                                            HorizontalAlignment="Right"
                                            VerticalAlignment="Bottom"
                                            Margin="0,0,0,6">
-                                    <Button x:Name="ExportArtifactsButton"
-                                            Content="Export to CSV"
+                                    <TextBlock x:Name="ArtifactCountLabel"
+                                               Text="0 artifacts"
+                                               VerticalAlignment="Center"
+                                               Margin="0,0,12,0"
+                                               TextTrimming="CharacterEllipsis"
+                                               ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                                    <Button x:Name="ClearArtifactFiltersButton"
+                                            Content="Clear filters"
+                                            Height="32"
                                             Margin="0,0,8,0"
-                                            IsEnabled="{Binding HasItems, ElementName=ArtifactsGrid, FallbackValue=False}"
-                                            ToolTip="Export displayed artifacts and visible columns to CSV"
-                                            AutomationProperties.Name="Export artifacts to CSV" />
+                                            ToolTip="Clear all artifact filters and show all columns"
+                                            Padding="12,4"
+                                            AutomationProperties.Name="Clear filters" />
                                     <Button x:Name="ShowArtifactColumnsButton"
-                                            Content="Columns"
                                             ToolTip="Show or hide artifact columns. Version and URI are always visible."
+                                            Padding="12,4"
                                             AutomationProperties.Name="Show or hide artifact columns">
                                         <Button.ContextMenu>
-                                            <ContextMenu Placement="Bottom" />
+                                            <ContextMenu Placement="Bottom" Style="{StaticResource WorkbenchMenuShadowStyle}" />
                                         </Button.ContextMenu>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="Columns" VerticalAlignment="Center" />
+                                            <TextBlock Text="&#xE70D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                       FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Border x:Name="ArtifactExportSeparator"
+                                            Width="1"
+                                            Height="20"
+                                            Margin="8,6,8,6"
+                                            Background="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                            VerticalAlignment="Center" />
+                                    <Button x:Name="ExportArtifactsButton"
+                                            IsEnabled="{Binding HasItems, ElementName=ArtifactsGrid, FallbackValue=False}"
+                                            ToolTip="Export displayed artifacts and visible columns"
+                                            Padding="12,4"
+                                            AutomationProperties.Name="Export artifacts">
+                                        <Button.ContextMenu>
+                                            <ContextMenu Placement="Bottom" Style="{StaticResource WorkbenchMenuShadowStyle}">
+                                                <MenuItem Header="Export to CSV" />
+                                                <MenuItem Header="Export to Clipboard" />
+                                            </ContextMenu>
+                                        </Button.ContextMenu>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="Export" VerticalAlignment="Center" />
+                                            <TextBlock Text="&#xE70D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                       FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
                                     </Button>
                                 </WrapPanel>
                             </Grid>
@@ -638,58 +752,62 @@
                             </DataGrid>
                         </Grid>
                         <Grid Grid.Row="1" Grid.ColumnSpan="3" Margin="0,8,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="ArtifactCountLabel"
-                                       Text="0 artifacts"
-                                       VerticalAlignment="Center"
-                                       Margin="0,0,12,0"
-                                       TextTrimming="CharacterEllipsis"
-                                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
-                            <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                <Button x:Name="ClearCompletedQueueButton"
-                                        Content="Clear completed"
-                                        Padding="8,4"
-                                        VerticalAlignment="Center"
-                                        IsEnabled="False"
-                                        AutomationProperties.HelpText="Remove downloaded and failed items from the queue" />
-                                <Border x:Name="QueueActionsSeparator"
-                                        Width="1"
-                                        Margin="8,4"
-                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}" />
-                                <Button x:Name="ChangeDownloadPathButton"
-                                        Content="Change destination"
-                                        Padding="8,4"
-                                        VerticalAlignment="Center"
-                                        ToolTip="Change download destination"
-                                        AutomationProperties.Name="Change destination" />
-                                <Button x:Name="DownloadTrayActionButton"
-                                        Content="Download"
-                                        Style="{DynamicResource AccentButtonStyle}"
-                                        Padding="8,4"
-                                        Margin="8,0,0,0"
-                                        VerticalAlignment="Center"
-                                        IsEnabled="False" />
-                                <Border x:Name="ArtifactActionsSeparator"
-                                        Width="1"
-                                        Margin="8,4"
-                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}" />
-                                <Button x:Name="QueueDownloadButton"
-                                        Content="Add to queue"
-                                        Style="{DynamicResource AccentButtonStyle}"
-                                        Padding="8,4"
-                                        FontWeight="SemiBold"
-                                        VerticalAlignment="Center"
-                                        IsEnabled="False" />
-                                <Button x:Name="DownloadNowButton"
-                                        Content="Download now"
-                                        Margin="8,0,0,0"
-                                        Padding="8,4"
-                                        VerticalAlignment="Center"
-                                        IsEnabled="False" />
-                            </StackPanel>
+                            <WrapPanel HorizontalAlignment="Right">
+                                <StackPanel Orientation="Horizontal" Margin="0,2">
+                                    <Button x:Name="ClearCompletedQueueButton"
+                                            Content="Clear completed"
+                                            Height="Auto"
+                                            MinHeight="32"
+                                            Padding="12,4"
+                                            VerticalAlignment="Center"
+                                            IsEnabled="False"
+                                            AutomationProperties.HelpText="Remove downloaded and failed items from the queue" />
+                                    <Border x:Name="QueueActionsSeparator"
+                                            Width="1"
+                                            Margin="8,4"
+                                            Background="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                    <Button x:Name="ChangeDownloadPathButton"
+                                            Content="Change destination"
+                                            Height="Auto"
+                                            MinHeight="32"
+                                            Padding="12,4"
+                                            VerticalAlignment="Center"
+                                            ToolTip="Change download destination"
+                                            AutomationProperties.Name="Change destination" />
+                                    <Button x:Name="DownloadTrayActionButton"
+                                            Content="Download"
+                                            Style="{DynamicResource AccentButtonStyle}"
+                                            Height="Auto"
+                                            MinHeight="32"
+                                            Padding="12,4"
+                                            Margin="8,0,0,0"
+                                            VerticalAlignment="Center"
+                                            IsEnabled="False" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,2">
+                                    <Border x:Name="ArtifactActionsSeparator"
+                                            Width="1"
+                                            Margin="8,4"
+                                            Background="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                    <Button x:Name="QueueDownloadButton"
+                                            Content="Add to queue"
+                                            Style="{DynamicResource AccentButtonStyle}"
+                                            Height="Auto"
+                                            MinHeight="32"
+                                            Padding="12,4"
+                                            FontWeight="SemiBold"
+                                            VerticalAlignment="Center"
+                                            IsEnabled="False" />
+                                    <Button x:Name="DownloadNowButton"
+                                            Content="Download now"
+                                            Height="Auto"
+                                            MinHeight="32"
+                                            Margin="8,0,0,0"
+                                            Padding="12,4"
+                                            VerticalAlignment="Center"
+                                            IsEnabled="False" />
+                                </StackPanel>
+                            </WrapPanel>
                         </Grid>
                     </Grid>
                     <GridSplitter x:Name="DownloadTrayGridSplitter"
@@ -753,17 +871,18 @@
                                         <StackPanel Orientation="Horizontal">
                                             <Button Content="x"
                                                     Tag="{Binding}"
-                                                    Padding="8,4"
+                                                    Padding="12,4"
                                                     ToolTip="Remove this queued download"
                                                     AutomationProperties.Name="Remove queued download" />
                                             <Button Content="Open folder"
                                                     Tag="{Binding}"
-                                                    Padding="8,4"
+                                                    Padding="12,4"
                                                     Margin="4,0,0,0"
                                                     ToolTip="Open the folder containing this download"
                                                     AutomationProperties.Name="Open downloaded file folder">
                                                 <Button.Style>
                                                     <Style TargetType="{x:Type Button}">
+                                                        <Setter Property="Height" Value="32" />
                                                         <Setter Property="Visibility" Value="Collapsed" />
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding Status}" Value="Downloaded">
@@ -822,17 +941,20 @@
                                     Content="Browse"
                                     Margin="0,0,8,0"
                                     Padding="12,4" />
-                            <Button x:Name="SetLibraryPathButton"
-                                    Content="Save path"
-                                    Margin="0,0,8,0"
-                                    Padding="12,4" />
                             <Button x:Name="LoadLibraryButton"
-                                    Content="Load"
+                                    Content="Load library"
                                     Margin="0,0,8,0"
                                     Padding="12,4" />
+                            <Border x:Name="LibraryActionsSeparator"
+                                    Width="1"
+                                    Height="20"
+                                    Margin="0,6,8,6"
+                                    Background="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                    VerticalAlignment="Center" />
                             <Button x:Name="UpdateLibraryButton"
                                     Content="Update library"
                                     Style="{DynamicResource AccentButtonStyle}"
+                                    Height="32"
                                     Padding="12,4"
                                     FontWeight="SemiBold" />
                         </StackPanel>
@@ -931,43 +1053,84 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <Label Grid.Row="2" Content="Definitions folder" Target="{Binding ElementName=IntuneDefinitionsPathBox}"
-                               Padding="0" Margin="0,0,0,4" />
-                        <Grid Grid.Row="3" Margin="0,0,0,12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBox x:Name="IntuneDefinitionsPathBox"
-                                     MinWidth="104"
-                                     Height="32"
-                                     VerticalContentAlignment="Center"
-                                     ToolTip="Folder containing Intune App.json definitions" />
-                            <Button x:Name="BrowseIntuneDefinitionsButton"
-                                    Grid.Column="1"
-                                    Content="Browse"
-                                    Margin="8,0,0,0"
-                                    Padding="12,4" />
-                            <Button x:Name="SaveIntuneDefinitionsPathButton"
-                                    Grid.Column="2"
-                                    Content="Save path"
-                                    Margin="8,0,0,0"
-                                    Padding="12,4" />
-                            <Button x:Name="LoadPackageDefinitionsButton"
-                                    Grid.Column="3"
-                                    Content="Reload definitions"
-                                    Margin="8,0,0,0"
-                                    Padding="12,4" />
-                            <Button x:Name="UpdatePackageDefinitionsButton"
-                                    Grid.Column="4"
-                                    Content="Update definitions"
-                                    Style="{DynamicResource AccentButtonStyle}"
-                                    Margin="8,0,0,0"
-                                    Padding="12,4" />
-                        </Grid>
+                        <ScrollViewer Grid.Row="2" Grid.RowSpan="2"
+                                      HorizontalScrollBarVisibility="Auto"
+                                      VerticalScrollBarVisibility="Disabled">
+                            <Grid MinWidth="{Binding ViewportWidth, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="327" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid Width="315" MinHeight="32" HorizontalAlignment="Left">
+                                        <TextBox x:Name="PackageDefinitionsSearchBox"
+                                                 Padding="8,4,32,4"
+                                                 VerticalContentAlignment="Center"
+                                                 ToolTip="Search package definitions"
+                                                 AutomationProperties.Name="Search package definitions" />
+                                        <TextBlock x:Name="PackageDefinitionsSearchIcon"
+                                                   Text="&#xE721;"
+                                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                   FontSize="16"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                   HorizontalAlignment="Right"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,8,0"
+                                                   IsHitTestVisible="False" />
+                                    </Grid>
+                                    <Border x:Name="PackageDefinitionsSeparator"
+                                            Grid.Column="1"
+                                            Width="1"
+                                            Height="20"
+                                            Margin="0,6,8,6"
+                                            Background="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                            VerticalAlignment="Center" />
+                                    <Label x:Name="PackageDefinitionsFolderLabel"
+                                           Grid.Column="2"
+                                           Content="Definitions folder"
+                                           Target="{Binding ElementName=IntuneDefinitionsPathBox}"
+                                           Padding="0"
+                                           Margin="0,0,8,0"
+                                           VerticalAlignment="Center" />
+                                    <TextBox x:Name="IntuneDefinitionsPathBox"
+                                             Grid.Column="3"
+                                             MinWidth="80"
+                                             Height="32"
+                                             VerticalContentAlignment="Center"
+                                             ToolTip="Folder containing Intune App.json definitions" />
+                                    <Button x:Name="BrowseIntuneDefinitionsButton"
+                                            Grid.Column="4"
+                                            Content="Browse"
+                                            Margin="8,0,0,0"
+                                            Padding="12,4" />
+                                    <Button x:Name="LoadPackageDefinitionsButton"
+                                            Grid.Column="5"
+                                            Content="Reload definitions"
+                                            Margin="8,0,0,0"
+                                            Padding="12,4" />
+                                    <Border x:Name="PackageDefinitionsActionsSeparator"
+                                            Grid.Column="6"
+                                            Width="1"
+                                            Height="20"
+                                            Margin="8,6,0,6"
+                                            Background="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                            VerticalAlignment="Center" />
+                                    <Button x:Name="UpdatePackageDefinitionsButton"
+                                            Grid.Column="7"
+                                            Content="Update definitions"
+                                            Style="{DynamicResource AccentButtonStyle}"
+                                            Height="32"
+                                            Margin="8,0,0,0"
+                                            Padding="12,4" />
+                                </Grid>
+                            </Grid>
+                        </ScrollViewer>
                         <TextBlock x:Name="PackageDefinitionsCountLabel"
                                    Grid.Row="4"
                                    Text="0 definitions"
@@ -1017,7 +1180,8 @@
                                              AutomationProperties.Name="Selected definition details">
                                     <FlowDocument PagePadding="0"
                                                   FontFamily="{Binding FontFamily, ElementName=PackageDefinitionDetailsText}"
-                                                  FontSize="{Binding FontSize, ElementName=PackageDefinitionDetailsText}">
+                                                  FontSize="{Binding FontSize, ElementName=PackageDefinitionDetailsText}"
+                                                  TextAlignment="Left">
                                         <Paragraph Margin="0">Select a definition to view its details.</Paragraph>
                                     </FlowDocument>
                                 </RichTextBox>
@@ -1028,7 +1192,6 @@
                         <Grid Grid.Row="7">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBox x:Name="PackageOutputPathBox"
@@ -1041,11 +1204,6 @@
                                     Content="Browse"
                                     Margin="8,0,0,0"
                                     Padding="12,4" />
-                            <Button x:Name="SavePackageOutputPathButton"
-                                    Grid.Column="2"
-                                    Content="Save path"
-                                    Margin="8,0,0,0"
-                                    Padding="12,4" />
                         </Grid>
                     </Grid>
                         </TabItem>
@@ -1054,22 +1212,68 @@
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" />
-                                    <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
                                 <Grid Grid.Row="0" Margin="0,0,0,12">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock x:Name="InstallDefinitionsCountLabel"
-                                               Text="0 definitions"
-                                               VerticalAlignment="Center" />
-                                    <CheckBox x:Name="HideIncompatibleInstallToggle"
-                                              Grid.Column="1"
-                                              Content="Hide incompatible"
-                                              Margin="16,0,0,0"
-                                              VerticalAlignment="Center"
-                                              IsChecked="False" />
+                                    <StackPanel Grid.Column="0"
+                                                Orientation="Horizontal">
+                                        <Grid Width="315" MinHeight="32" Margin="0,0,12,4">
+                                            <TextBox x:Name="InstallDefinitionsSearchBox"
+                                                     Padding="8,4,32,4"
+                                                     VerticalContentAlignment="Center"
+                                                     ToolTip="Search local install definitions"
+                                                     AutomationProperties.Name="Search local install definitions" />
+                                            <TextBlock x:Name="InstallDefinitionsSearchIcon"
+                                                       Text="&#xE721;"
+                                                       FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                       FontSize="16"
+                                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                       HorizontalAlignment="Right"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,10,0"
+                                                       IsHitTestVisible="False" />
+                                        </Grid>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                            <TextBlock x:Name="InstallDefinitionsCountLabel"
+                                                       Text="0 definitions"
+                                                       VerticalAlignment="Center" />
+                                            <CheckBox x:Name="HideIncompatibleInstallToggle"
+                                                      Content="Hide incompatible"
+                                                      Margin="16,0,0,0"
+                                                      VerticalAlignment="Center"
+                                                      IsChecked="False" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1"
+                                                Orientation="Horizontal"
+                                                HorizontalAlignment="Right"
+                                                VerticalAlignment="Top">
+                                        <Button x:Name="ReloadInstallDefinitionsButton"
+                                                Content="Reload definitions"
+                                                Margin="0,0,8,0"
+                                                Padding="12,4" />
+                                        <Button x:Name="ResolveInstallVersionsButton"
+                                                Content="Find latest versions"
+                                                Margin="0,0,8,0"
+                                                Padding="12,4"
+                                                IsEnabled="False" />
+                                        <Border x:Name="InstallActionsSeparator"
+                                                Width="1"
+                                                Height="20"
+                                                Margin="0,6,8,6"
+                                                Background="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                                VerticalAlignment="Center" />
+                                        <Button x:Name="InstallSelectedPackagesButton"
+                                                Content="Install selected"
+                                                Style="{DynamicResource AccentButtonStyle}"
+                                                Height="32"
+                                                Padding="12,4"
+                                                FontWeight="SemiBold"
+                                                IsEnabled="False" />
+                                    </StackPanel>
                                 </Grid>
                                 <DataGrid x:Name="InstallDefinitionsListView"
                                           Grid.Row="1"
@@ -1099,28 +1303,6 @@
                                         <DataGridTextColumn Header="Status" Binding="{Binding InstallStatus}" Width="2*" ElementStyle="{StaticResource WorkbenchGridTextStyle}" />
                                     </DataGrid.Columns>
                                 </DataGrid>
-                                <DockPanel Grid.Row="2" Margin="0,12,0,0">
-                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                        <Button x:Name="ReloadInstallDefinitionsButton"
-                                                Content="Reload definitions"
-                                                Margin="0,0,8,0"
-                                                Padding="12,4" />
-                                        <Button x:Name="ResolveInstallVersionsButton"
-                                                Content="Find latest versions"
-                                                Margin="0,0,8,0"
-                                                Padding="12,4"
-                                                IsEnabled="False" />
-                                        <Button x:Name="InstallSelectedPackagesButton"
-                                                Content="Install selected"
-                                                Style="{DynamicResource AccentButtonStyle}"
-                                                Padding="12,4"
-                                                FontWeight="SemiBold"
-                                                IsEnabled="False" />
-                                    </StackPanel>
-                                    <TextBlock Text="Latest-version lookup uses the Evergreen catalog."
-                                               VerticalAlignment="Center"
-                                               Opacity="0.75" />
-                                </DockPanel>
                             </Grid>
                         </TabItem>
                     </TabControl>
@@ -1145,14 +1327,7 @@
                                    VerticalAlignment="Center" MaxWidth="220" Margin="0,0,12,0"
                                    TextWrapping="Wrap" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
                         <!-- Reverse flow keeps wrapped action rows right-aligned. -->
-                        <WrapPanel Grid.Column="1" HorizontalAlignment="Right" FlowDirection="RightToLeft"
-                                   KeyboardNavigation.TabNavigation="Local">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" FlowDirection="LeftToRight">
-                                <Border x:Name="IntuneCompareActionsSeparator" Width="1" Margin="12,4"
-                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}" />
-                                <Button x:Name="CompareIntuneButton" Content="Compare definitions" Padding="12,4"
-                                        KeyboardNavigation.TabIndex="3" />
-                            </StackPanel>
+                        <WrapPanel Grid.Column="1" HorizontalAlignment="Right" FlowDirection="RightToLeft">
                             <Button x:Name="ConnectIntuneButton" Content="Connect" Margin="0,0,12,0"
                                     Padding="12,4" VerticalAlignment="Center" FlowDirection="LeftToRight"
                                     KeyboardNavigation.TabIndex="2" />
@@ -1173,19 +1348,42 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
-                        <DockPanel Margin="0,0,0,8">
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                <Label x:Name="IntuneInventoryViewLabel" Content="View" Target="{Binding ElementName=IntuneInventoryViewCombo}" VerticalAlignment="Center" Padding="0" Margin="0,0,8,0" />
-                                <ComboBox x:Name="IntuneInventoryViewCombo" SelectedIndex="0" Width="150" AutomationProperties.Name="Intune inventory view">
-                                    <ComboBoxItem Content="Definitions" />
-                                    <ComboBoxItem Content="Intune-only apps" />
-                                </ComboBox>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal">
-                                <Label x:Name="IntuneDefinitionSearchLabel" Content="Search" Target="{Binding ElementName=IntuneDefinitionSearchBox}" VerticalAlignment="Center" Padding="0" Margin="0,0,8,0" />
-                                <TextBox x:Name="IntuneDefinitionSearchBox" Width="200" VerticalContentAlignment="Center" AutomationProperties.Name="Search Intune definitions" />
-                            </StackPanel>
-                        </DockPanel>
+                        <Border x:Name="IntuneApplicationToolbar" Grid.Row="0" BorderThickness="0,1,0,0"
+                                BorderBrush="{DynamicResource SubtleFillColorSecondaryBrush}"
+                                Padding="0,8,0,0" Margin="0,0,0,8">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Label x:Name="IntuneInventoryViewLabel" Content="View" Target="{Binding ElementName=IntuneInventoryViewCombo}" VerticalAlignment="Center" Padding="0" Margin="0,0,8,0" />
+                                    <ComboBox x:Name="IntuneInventoryViewCombo" SelectedIndex="0" Width="150"
+                                              AutomationProperties.Name="Intune inventory view"
+                                              KeyboardNavigation.TabIndex="4">
+                                        <ComboBoxItem Content="Definitions" />
+                                        <ComboBoxItem Content="Intune-only apps" />
+                                    </ComboBox>
+                                    <Button x:Name="CompareIntuneButton" Content="Compare definitions" Margin="12,0,0,0"
+                                            Padding="12,4" KeyboardNavigation.TabIndex="5" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <Grid Width="315" MinHeight="32">
+                                        <TextBox x:Name="IntuneDefinitionSearchBox"
+                                                 Padding="8,4,32,4"
+                                                 VerticalContentAlignment="Center"
+                                                 ToolTip="Search Intune definitions and apps"
+                                                 AutomationProperties.Name="Search Intune definitions and apps"
+                                                 KeyboardNavigation.TabIndex="3" />
+                                        <TextBlock x:Name="IntuneDefinitionSearchIcon"
+                                                   Text="&#xE721;"
+                                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                   FontSize="16"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                   HorizontalAlignment="Right"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,10,0"
+                                                   IsHitTestVisible="False" />
+                                    </Grid>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
                         <Grid Grid.Row="1">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -1241,7 +1439,7 @@
                                 <Grid>
                                     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                                     <DockPanel Margin="0,0,0,12">
-                                        <Button x:Name="CloseIntuneDefinitionDrawerButton" DockPanel.Dock="Right" Content="Close" Padding="10,4" AutomationProperties.Name="Close definition inspector" />
+                                        <Button x:Name="CloseIntuneDefinitionDrawerButton" DockPanel.Dock="Right" Content="Close" Padding="12,4" AutomationProperties.Name="Close definition inspector" />
                                         <TextBlock x:Name="IntuneInspectedDefinitionNameText" Text="{Binding DefinitionName}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
                                     </DockPanel>
                                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -1300,7 +1498,7 @@
                                 <Button x:Name="PublishIntuneUpdateButton" Content="Import update for existing installations..." Margin="0,0,8,0"
                                         Padding="12,4" IsEnabled="False" />
                                 <Button x:Name="PublishSelectedIntuneButton" Content="Import for deployment..."
-                                        Style="{DynamicResource AccentButtonStyle}" Padding="12,4" IsEnabled="False" FontWeight="SemiBold"/>
+                                        Style="{DynamicResource AccentButtonStyle}" Height="32" Padding="12,4" IsEnabled="False" FontWeight="SemiBold"/>
                             </WrapPanel>
                         </Grid>
                         <TextBlock x:Name="IntuneImportBlockersText" TextWrapping="Wrap" FontSize="12" />
@@ -1384,7 +1582,7 @@
                                                 <TextBlock x:Name="IntuneM365PreviewText" Text="Select a configuration and preview the operation." TextWrapping="Wrap" Margin="0,0,0,8" />
                                                 <WrapPanel Margin="0,0,0,8">
                                                     <Button x:Name="IntuneM365BuildButton" Content="Build only" Padding="12,4" Margin="0,0,8,0" />
-                                                    <Button x:Name="IntuneM365PublishButton" Content="Build and publish" Style="{DynamicResource AccentButtonStyle}" Padding="12,4" Margin="0,0,8,0" FontWeight="SemiBold" />
+                                                    <Button x:Name="IntuneM365PublishButton" Content="Build and publish" Style="{DynamicResource AccentButtonStyle}" Height="32" Padding="12,4" Margin="0,0,8,0" FontWeight="SemiBold" />
                                                     <Button x:Name="IntuneM365CancelButton" Content="Cancel" Padding="12,4" />
                                                 </WrapPanel>
                                             </StackPanel>
@@ -1414,29 +1612,28 @@
                             <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="3*" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <StackPanel x:Name="NerdioDefinitionsPathPanel" Grid.Row="0" Margin="0,4,0,4">
+                    <StackPanel x:Name="NerdioDefinitionsPathPanel" Grid.Row="0" Margin="0,4,0,12">
                         <Label Content="Folder containing Definition.json files and scripts" Target="{Binding ElementName=NerdioDefinitionsPathBox}" Padding="0" Margin="0,0,0,4" />
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBox x:Name="NerdioDefinitionsPathBox" MinWidth="104" AutomationProperties.Name="Nerdio definitions folder" />
                             <Button x:Name="BrowseNerdioDefinitionsButton" Grid.Column="1" Content="Browse" Margin="8,0,0,0" Padding="12,4" />
-                            <Button x:Name="SaveNerdioSettingsButton" Grid.Column="2" Content="Save setup" Margin="8,0,0,0" Padding="12,4" />
+                            <Border x:Name="NerdioDefinitionsActionsSeparator" Grid.Column="2" Width="1" Height="20"
+                                    Margin="8,6,0,6" Background="{DynamicResource ControlStrokeColorDefaultBrush}" VerticalAlignment="Center" />
+                            <Button x:Name="CompareNerdioButton" Grid.Column="3" Content="Load and compare" Padding="12,4" Margin="8,0,0,0" />
                         </Grid>
                     </StackPanel>
-                    <DockPanel Grid.Row="1" Margin="0,4,0,8" LastChildFill="True">
-                        <Button x:Name="CompareNerdioButton" DockPanel.Dock="Right" Content="Load and compare" Padding="12,4" Margin="8,0,0,0" />
-                        <TextBlock x:Name="NerdioConnectionStatusLabel" Text="Azure and Nerdio not connected" TextWrapping="Wrap" VerticalAlignment="Center" />
-                    </DockPanel>
-                    <DataGrid x:Name="NerdioComparisonListView" Grid.Row="2" AutoGenerateColumns="False"
+                    <DataGrid x:Name="NerdioComparisonListView" Grid.Row="1" AutoGenerateColumns="False"
                               IsReadOnly="True" SelectionMode="Extended" SelectionUnit="FullRow"
                               CanUserAddRows="False" EnableRowVirtualization="True" HeadersVisibility="Column"
                               AutomationProperties.Name="Nerdio Shell App comparison">
@@ -1452,23 +1649,31 @@
                             <DataGridTextColumn Header="Details" Binding="{Binding Message}" Width="2*" ElementStyle="{StaticResource WorkbenchGridTextStyle}" />
                         </DataGrid.Columns>
                     </DataGrid>
-                    <WrapPanel Grid.Row="3" Margin="0,8" HorizontalAlignment="Right">
-                        <Button x:Name="PruneSelectedNerdioVersionsButton" Content="Prune selected app" Margin="0,0,8,0"
-                                Padding="12,4" IsEnabled="False"
-                                ToolTip="Preview exact versions for one selected, matched existing Shell App without publishing." />
-                        <Button x:Name="PruneNerdioVersionsButton" Content="Preview published apps"
-                                Padding="12,4" IsEnabled="False"
-                                ToolTip="Preview exact versions for successfully published Shell Apps. No app is selected by default." />
-                        <Border Width="1" Height="20" Margin="8,0" VerticalAlignment="Center"
-                                Background="{DynamicResource ControlStrokeColorDefaultBrush}" />
-                        <Button x:Name="ReviewNerdioOutcomeButton" Content="Review outcome" Margin="0,0,8,0"
-                                Padding="12,4" IsEnabled="False" ToolTip="After inspecting the selected pending or unknown result in Nerdio, record its final outcome. This does not retry or delete anything." />
-                        <Button x:Name="AcknowledgeNerdioOutcomeButton" Content="Acknowledge unknown" Margin="0,0,8,0"
-                                Padding="12,4" IsEnabled="False" ToolTip="Acknowledge without determining the outcome. A later retry can conflict with a running operation." />
-                        <Button x:Name="CancelNerdioBatchButton" Content="Cancel batch" Margin="0,0,8,0" Padding="12,4" IsEnabled="False" />
-                        <Button x:Name="PublishSelectedNerdioButton" Content="Publish selected" Style="{DynamicResource AccentButtonStyle}" Padding="12,4" IsEnabled="False" FontWeight="SemiBold" />
-                    </WrapPanel>
-                    <DataGrid x:Name="NerdioPublishResultsListView" Grid.Row="4" AutoGenerateColumns="False"
+                    <Grid x:Name="NerdioActionsToolbar" Grid.Row="2" Margin="0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="NerdioConnectionStatusLabel" Text="Azure and Nerdio not connected"
+                                   VerticalAlignment="Top" MaxWidth="400" Margin="0,6,12,0"
+                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                        <WrapPanel Grid.Column="1" HorizontalAlignment="Right">
+                            <Button x:Name="PruneSelectedNerdioVersionsButton" Content="Prune selected app" Margin="0,0,8,0"
+                                    Padding="12,4" IsEnabled="False"
+                                    ToolTip="Preview exact versions for one selected, matched existing Shell App without publishing." />
+                            <Button x:Name="PruneNerdioVersionsButton" Content="Preview published apps"
+                                    Padding="12,4" IsEnabled="False"
+                                    ToolTip="Preview exact versions for successfully published Shell Apps. No app is selected by default." />
+                            <StackPanel Orientation="Horizontal">
+                                <Border x:Name="NerdioBatchActionsSeparator" Width="1" Height="20" Margin="8,6,8,6"
+                                        VerticalAlignment="Center" Background="{DynamicResource ControlStrokeColorDefaultBrush}" />
+                                <Button x:Name="CancelNerdioBatchButton" Content="Cancel batch" Margin="0,0,8,0" Padding="12,4" IsEnabled="False" />
+                            </StackPanel>
+                            <Button x:Name="PublishSelectedNerdioButton" Content="Publish selected" Style="{DynamicResource AccentButtonStyle}" Height="32" Padding="12,4" IsEnabled="False" FontWeight="SemiBold" />
+                        </WrapPanel>
+                    </Grid>
+                    <DataGrid x:Name="NerdioPublishResultsListView" Grid.Row="3" AutoGenerateColumns="False"
                               IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column"
                               AutomationProperties.Name="Nerdio publishing results">
                         <DataGrid.Columns>
@@ -1481,6 +1686,12 @@
                             <DataGridTextColumn Header="Details" Binding="{Binding Error}" Width="2*" ElementStyle="{StaticResource WorkbenchGridTextStyle}" />
                         </DataGrid.Columns>
                     </DataGrid>
+                    <WrapPanel x:Name="NerdioOutcomeActions" Grid.Row="4" Margin="0,8,0,0" HorizontalAlignment="Right">
+                        <Button x:Name="ReviewNerdioOutcomeButton" Content="Review outcome" Margin="0,0,8,0"
+                                Padding="12,4" IsEnabled="False" ToolTip="After inspecting the selected pending or unknown result in Nerdio, record its final outcome. This does not retry or delete anything." />
+                        <Button x:Name="AcknowledgeNerdioOutcomeButton" Content="Acknowledge unknown"
+                                Padding="12,4" IsEnabled="False" ToolTip="Acknowledge without determining the outcome. A later retry can conflict with a running operation." />
+                    </WrapPanel>
                             </Grid>
                         </TabItem>
                         <TabItem Header="Microsoft 365 Apps" Tag="&#xE71D;">
@@ -1537,7 +1748,7 @@
                                                 <TextBlock x:Name="NerdioM365PreviewText" Text="Select a configuration and preview the operation." TextWrapping="Wrap" Margin="0,0,0,8" />
                                                 <WrapPanel>
                                                     <Button x:Name="NerdioM365BuildButton" Content="Build only" Padding="12,4" Margin="0,0,8,0" />
-                                                    <Button x:Name="NerdioM365PublishButton" Content="Build and publish" Style="{DynamicResource AccentButtonStyle}" Padding="12,4" Margin="0,0,8,0" FontWeight="SemiBold" />
+                                                    <Button x:Name="NerdioM365PublishButton" Content="Build and publish" Style="{DynamicResource AccentButtonStyle}" Height="32" Padding="12,4" Margin="0,0,8,0" FontWeight="SemiBold" />
                                                     <Button x:Name="NerdioM365CancelButton" Content="Cancel" Padding="12,4" />
                                                 </WrapPanel>
                                             </StackPanel>
@@ -1822,6 +2033,7 @@
                                         HorizontalAlignment="Left"
                                         Padding="12,4"
                                         Margin="0,0,0,8"
+                                        Style="{DynamicResource CriticalButtonStyle}"
                                         AutomationProperties.Name="Restore Workbench defaults" />
                                 <TextBlock x:Name="SettingsRestoreStatusLabel"
                                            TextWrapping="Wrap"

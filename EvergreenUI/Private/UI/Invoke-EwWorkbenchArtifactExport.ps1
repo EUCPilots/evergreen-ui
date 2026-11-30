@@ -5,7 +5,10 @@ function Invoke-EwWorkbenchArtifactExport {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
-        [System.Collections.IDictionary]$State
+        [System.Collections.IDictionary]$State,
+
+        [Parameter()]
+        [switch]$Clipboard
     )
 
     if ($State.ArtifactsGrid.Items.Count -eq 0) {
@@ -30,6 +33,14 @@ function Invoke-EwWorkbenchArtifactExport {
             [PSCustomObject]$values
         }
     )
+
+    if ($Clipboard) {
+        Write-EwWorkbenchLog -State $State -Message "Exporting $($rows.Count) artifacts to clipboard."
+        $csv = ($rows | ConvertTo-Csv -NoTypeInformation) -join "`r`n"
+        Write-EwWorkbenchClipboardText -Text $csv
+        Write-EwWorkbenchLog -State $State -Message "Exported $($rows.Count) artifacts to clipboard."
+        return
+    }
 
     $dialog = New-EwWorkbenchArtifactExportDialog
     if (-not $dialog.ShowDialog($State.Window)) {

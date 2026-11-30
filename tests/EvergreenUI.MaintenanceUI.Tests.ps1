@@ -80,6 +80,17 @@ Describe 'Apps maintenance' {
                     $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
                     $actionsMenu.IsOpen | Should -BeTrue
                     $actionsMenu.UpdateLayout()
+                    $actionsMenu.Style.BasedOn | Should -Not -BeNullOrEmpty
+                    $actionsMenu.Background.ToString() | Should -Be $window.FindResource('ContextMenuBackground').ToString()
+                    if (-not [System.Windows.SystemParameters]::HighContrast -and [System.Windows.SystemParameters]::DropShadow) {
+                        $actionsMenu.Effect | Should -BeOfType ([System.Windows.Media.Effects.DropShadowEffect])
+                        $root = [System.Windows.PresentationSource]::FromVisual($actionsMenu).RootVisual
+                        $root.RenderSize.Width | Should -BeGreaterOrEqual ($actionsMenu.RenderSize.Width + 32)
+                        $root.RenderSize.Height | Should -BeGreaterOrEqual ($actionsMenu.RenderSize.Height + 38)
+                    }
+                    else {
+                        $actionsMenu.Effect | Should -BeNullOrEmpty
+                    }
                     $actionsMenu.IsOpen = $false
                     $state.ShowArtifactColumnsButton.RaiseEvent([System.Windows.RoutedEventArgs]::new(
                         [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
@@ -89,6 +100,7 @@ Describe 'Apps maintenance' {
 
                     [object]::ReferenceEquals($actionsMenu.Style, $columnsMenu.Style) | Should -BeTrue
                     [object]::ReferenceEquals($actionsMenu.Template, $columnsMenu.Template) | Should -BeTrue
+                    [object]::ReferenceEquals($actionsMenu.Effect, $columnsMenu.Effect) | Should -BeTrue
                     $actionsMenu.Background.ToString() | Should -Be $columnsMenu.Background.ToString()
                     $actionsMenu.Foreground.ToString() | Should -Be $columnsMenu.Foreground.ToString()
                     $actionsMenu.Padding | Should -Be $columnsMenu.Padding
@@ -101,6 +113,39 @@ Describe 'Apps maintenance' {
             finally {
                 $actionsMenu.IsOpen = $false
                 $columnsMenu.IsOpen = $false
+            }
+        }
+
+        It 'leaves room for the native artifact filter shadow without narrowing the dropdown' -Skip:($env:GITHUB_ACTIONS -eq 'true') {
+            $window.WindowStartupLocation = 'Manual'
+            $window.Left = -10000
+            $window.Top = -10000
+            $window.Show()
+            $control = $state.ArtifactFilterControls['Architecture'].Control
+            try {
+                foreach ($mode in 'Light', 'Dark') {
+                    $window.ThemeMode = [System.Windows.ThemeMode]::$mode
+                    $window.UpdateLayout()
+                    $control.IsDropDownOpen = $true
+                    $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    $popup = $control.Template.FindName('PART_Popup', $control)
+                    $popup.IsOpen | Should -BeTrue
+                    $border = $popup.Child
+                    $border.UpdateLayout()
+                    if (-not [System.Windows.SystemParameters]::HighContrast) {
+                        $border.Effect | Should -BeOfType ([System.Windows.Media.Effects.DropShadowEffect])
+                    }
+                    if ($border.Effect -is [System.Windows.Media.Effects.DropShadowEffect]) {
+                        $root = [System.Windows.PresentationSource]::FromVisual($border).RootVisual
+                        $root.RenderSize.Width | Should -BeGreaterOrEqual ($border.RenderSize.Width + 32)
+                        $root.RenderSize.Height | Should -BeGreaterOrEqual ($border.RenderSize.Height + 38)
+                        $border.MinWidth | Should -Be $control.ActualWidth
+                    }
+                    $control.IsDropDownOpen = $false
+                }
+            }
+            finally {
+                $control.IsDropDownOpen = $false
             }
         }
 

@@ -110,7 +110,7 @@ Describe 'Intune Publish view' {
         }
     }
 
-    It 'aligns Intune inventory column headers with their cells and spaces filter labels' {
+    It 'aligns Intune inventory column headers with their cells and spaces the view label' {
         InModuleScope EvergreenUI {
             $window = Get-EwWorkbenchWindow
             try {
@@ -131,7 +131,6 @@ Describe 'Intune Publish view' {
                 $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
                 $window.UpdateLayout()
                 foreach ($pair in @(
-                        @{ Label = 'IntuneDefinitionSearchLabel'; Input = 'IntuneDefinitionSearchBox' }
                         @{ Label = 'IntuneInventoryViewLabel'; Input = 'IntuneInventoryViewCombo' }
                     )) {
                     $label = $window.FindName($pair.Label)
@@ -164,6 +163,71 @@ Describe 'Intune Publish view' {
                     $headerX = $header.TranslatePoint([System.Windows.Point]::new(0, 0), $grid).X
                     $cellX = $cell.TranslatePoint([System.Windows.Point]::new(0, 0), $grid).X
                     [Math]::Abs($headerX - $cellX) | Should -BeLessOrEqual 1
+                }
+            }
+            finally { $window.Close() }
+        }
+    }
+
+    It 'matches the Apps search control and clears the Intune inventory filter' {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $window.WindowStartupLocation = 'Manual'
+                $window.Left = -10000
+                $window.Top = -10000
+                $window.Show()
+                $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                $state.NavIntune.IsChecked = $true
+                $state.IntuneTenantId = 'tenant'
+                $state.IntuneComparisonLoaded = $true
+                $state.IntuneComparisonListView.ItemsSource = @(
+                    [PSCustomObject]@{ RowType = 'Definition'; DefinitionName = 'Example'; IsSelected = $false }
+                    [PSCustomObject]@{ RowType = 'Definition'; DefinitionName = 'Other'; IsSelected = $false }
+                )
+                $state.IntuneOnlyAppsListView.ItemsSource = @(
+                    [PSCustomObject]@{ RowType = 'Intune'; IntuneDisplayName = 'Example app' }
+                    [PSCustomObject]@{ RowType = 'Intune'; IntuneDisplayName = 'Other app' }
+                )
+                $search = $state.IntuneDefinitionSearchBox
+                $icon = $window.FindName('IntuneDefinitionSearchIcon')
+                $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                $window.UpdateLayout()
+
+                $window.FindName('IntuneDefinitionSearchLabel') | Should -BeNullOrEmpty
+                $search.ActualWidth | Should -Be $window.FindName('AppSearchBox').ActualWidth
+                [System.Windows.Automation.AutomationProperties]::GetName($search) | Should -Be 'Search Intune definitions and apps'
+                $icon.IsHitTestVisible | Should -BeFalse
+                $search.Text = 'Example'
+                $null = $search.Focus()
+                $window.UpdateLayout()
+                $state.IntuneComparisonListView.Items.Count | Should -Be 1
+                $state.IntuneOnlyAppsListView.Items.Count | Should -Be 1
+                foreach ($mode in 'Light', 'Dark') {
+                    $window.ThemeMode = [System.Windows.ThemeMode]::$mode
+                    $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    $icon.Foreground | Should -Be $window.TryFindResource('TextFillColorSecondaryBrush')
+                    if (-not [System.Windows.SystemParameters]::HighContrast) {
+                        $clearButton = $search.Template.FindName('DeleteButton', $search)
+                        $clearButton | Should -Not -BeNullOrEmpty
+                        $clearButton.IsVisible | Should -BeTrue
+                        foreach ($fontSize in 12, 22) {
+                            $window.FontSize = $fontSize
+                            $window.UpdateLayout()
+                            $clearPosition = $clearButton.TranslatePoint([System.Windows.Point]::new(0, 0), $window)
+                            $iconPosition = $icon.TranslatePoint([System.Windows.Point]::new(0, 0), $window)
+                            ($clearPosition.X + $clearButton.ActualWidth) | Should -BeLessOrEqual $iconPosition.X
+                        }
+                    }
+                }
+                if (-not [System.Windows.SystemParameters]::HighContrast) {
+                    $peer = [System.Windows.Automation.Peers.ButtonAutomationPeer]::new($clearButton)
+                    $peer.GetPattern([System.Windows.Automation.Peers.PatternInterface]::Invoke).Invoke()
+                    $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    $search.Text | Should -BeNullOrEmpty
+                    $clearButton.IsVisible | Should -BeFalse
+                    $state.IntuneComparisonListView.Items.Count | Should -Be 2
+                    $state.IntuneOnlyAppsListView.Items.Count | Should -Be 2
                 }
             }
             finally { $window.Close() }

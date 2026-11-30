@@ -6,7 +6,7 @@ function Invoke-EwWorkbenchNerdioAction {
     param(
         [Parameter(Mandatory)][System.Collections.IDictionary]$State,
         [Parameter(Mandatory)]
-        [ValidateSet('AzureConnect', 'Disconnect', 'Storage', 'Containers', 'ApiConnect', 'BindStorage', 'Compare', 'Publish', 'Cancel', 'Save', 'Browse', 'Review', 'Acknowledge', 'Prune', 'PruneExisting', 'PruneSelected')]
+        [ValidateSet('AzureConnect', 'Disconnect', 'Storage', 'Containers', 'ApiConnect', 'BindStorage', 'Compare', 'Publish', 'Cancel', 'Save', 'SavePath', 'Browse', 'Review', 'Acknowledge', 'Prune', 'PruneExisting', 'PruneSelected')]
         [string]$Action,
 
         [Parameter()]
@@ -21,8 +21,17 @@ function Invoke-EwWorkbenchNerdioAction {
             }
             return
         }
-        if ($null -ne $State.ActiveJobId) { throw 'Wait for the current operation to finish.' }
+        if ($null -ne $State.ActiveJobId -and $Action -ne 'SavePath') { throw 'Wait for the current operation to finish.' }
         switch ($Action) {
+            'SavePath' {
+                $path = [string]$State.NerdioDefinitionsPathBox.Text
+                if ($path -cne [string]$State.Settings.NerdioDefinitionsPath) {
+                    Set-EwSetting -Name 'NerdioDefinitionsPath' -Value $path -ErrorAction Stop
+                    $State.Settings.NerdioDefinitionsPath = $path
+                    Write-EwWorkbenchLog -State $State -Message 'Nerdio definitions folder saved.'
+                }
+                return
+            }
             'Save' {
                 foreach ($name in $State.NerdioSettingControls.Keys) {
                     $control = $State.NerdioSettingControls[$name]
@@ -35,7 +44,10 @@ function Invoke-EwWorkbenchNerdioAction {
             }
             'Browse' {
                 $dialog = [Microsoft.Win32.OpenFolderDialog]::new()
-                if ($dialog.ShowDialog($State.Window)) { $State.NerdioDefinitionsPathBox.Text = $dialog.FolderName }
+                if ($dialog.ShowDialog($State.Window)) {
+                    $State.NerdioDefinitionsPathBox.Text = $dialog.FolderName
+                    Invoke-EwWorkbenchNerdioAction -State $State -Action SavePath
+                }
                 return
             }
             'Review' {
@@ -257,7 +269,7 @@ function Invoke-EwWorkbenchNerdioAction {
                     throw 'Connect Azure and Nerdio and select a storage destination before comparing.'
                 }
                 $root = [string]$State.Settings.NerdioDefinitionsPath
-                if (-not $root -or $root -ne $State.NerdioDefinitionsPathBox.Text) { throw 'Save the Shell App definitions path before comparing.' }
+                if (-not $root -or $root -ne $State.NerdioDefinitionsPathBox.Text) { throw 'Enter a Shell App definitions path and ensure it is saved before comparing.' }
                 $State.NerdioPlan = $null
                 $State.NerdioComparisonListView.ItemsSource = @()
                 $body = {
@@ -317,6 +329,12 @@ function Invoke-EwWorkbenchNerdioAction {
         if ($Action -eq 'ApiConnect' -and $null -ne (Get-Variable -Name parameters -ValueOnly -ErrorAction SilentlyContinue)) {
             $parameters.ClientSecret.Dispose()
         }
-        Write-EwWorkbenchLog -State $State -Message ("Nerdio $Action failed: " + ($_.Exception.Message -replace 'https?://\S+', '[URL omitted]')) -Level Error
+        $message = $_.Exception.Message -replace 'https?://\S+', '[URL omitted]'
+        if ($Action -eq 'SavePath') {
+            Write-EwWorkbenchLog -State $State -Message "Could not save Nerdio definitions folder: $message" -Level Error
+        }
+        else {
+            Write-EwWorkbenchLog -State $State -Message "Nerdio $Action failed: $message" -Level Error
+        }
     }
 }

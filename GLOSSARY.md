@@ -13,7 +13,7 @@ An Office Deployment Tool XML file describing a Microsoft 365 Apps installation.
 _Avoid_: App.json Definition, Shell App definition
 
 **Artifact**:
-A resolved installer for a specific version of an application, produced by evaluating a Definition's filter or a Shell App definition's source.
+A resolved installer for a specific version of an application, associated with a Definition or a Shell App definition's source.
 _Avoid_: Download, installer, result
 
 **Local-install architecture compatibility**:
@@ -25,7 +25,7 @@ The operating system architectures on which a Definition declares its package el
 _Avoid_: Artifact architecture, processor preference
 
 **Artifact architecture**:
-The architecture associated with a resolved Artifact or selected as its variant in a Definition.
+The application's installation and running architecture, declared in a Definition or associated with a resolved Artifact.
 _Avoid_: OS architecture requirement
 
 **Workbench cache**:
