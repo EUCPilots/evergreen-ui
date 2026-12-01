@@ -112,7 +112,7 @@ Import-Module .\EvergreenUI\EvergreenUI.psd1
 Start-EvergreenWorkbench
 ```
 
-The interface uses WPF's native theme modes, and runs catalog lookups, downloads, and library updates through the module's bounded background job pool. On supported Windows systems, the window body uses Mica when available. The title bar remains solid. Windows transparency and contrast settings can produce an opaque background.
+The interface uses WPF's native theme modes, and runs catalog lookups, downloads, and library updates through the module's bounded background job pool. The integrated title bar keeps native Windows caption buttons and resizing behavior, and maximized windows respect the active monitor's work area. On supported Windows systems, the window body uses Mica when available while the title bar remains solid. Windows transparency and contrast settings can produce an opaque background.
 
 In Library, the versions table shows recorded local installer paths; hover over a location to see its full value. Right-click an application or version and choose **Open folder** to open its folder in File Explorer. Select an application in the top table and choose **Remove application**, or select artifact rows in the bottom table using Ctrl or Shift and choose **Remove versions**. Each action asks for confirmation, defaulting to Cancel. Version removal targets only the selected rows, not other architectures or installer types with the same version. Application removal also removes its library registration, so later library updates do not download it again.
 

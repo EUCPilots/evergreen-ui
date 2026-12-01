@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Workbench window
+
+- Add an integrated themed title bar that preserves native Windows caption buttons and resizing, keeps the WPF Mica body, and anchors the activity log at the bottom of the window.
+
 ## [2.1.0]
 
 ### Artifact resolution
