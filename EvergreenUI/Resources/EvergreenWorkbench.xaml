@@ -446,6 +446,7 @@
                                             x:Name="AppsQueueCountBadge"
                                             Background="{DynamicResource AccentFillColorDefaultBrush}"
                                             CornerRadius="12"
+                                            MinWidth="24"
                                             Padding="8,4"
                                             Margin="8,0,0,0"
                                             Visibility="Collapsed">
@@ -453,6 +454,7 @@
                                                    Text="0"
                                                    FontSize="12"
                                                    FontWeight="SemiBold"
+                                                   TextAlignment="Center"
                                                    Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}"
                                                    AutomationProperties.Name="Pending downloads" />
                                     </Border>

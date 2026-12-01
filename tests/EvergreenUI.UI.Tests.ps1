@@ -4373,6 +4373,35 @@ Import-Module -Name '$modulePath' -Force
         }
     }
 
+    It 'keeps the download count badge at least as wide for one digit as for two' {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $badge = $window.FindName('AppsQueueCountBadge')
+                $text = $window.FindName('AppsQueueCountText')
+                $badge.Visibility = [System.Windows.Visibility]::Visible
+                $availableSize = [System.Windows.Size]::new([double]::PositiveInfinity, [double]::PositiveInfinity)
+                $text.Text = '1'
+                $badge.Measure($availableSize)
+                $singleDigitWidth = $badge.DesiredSize.Width
+                $text.Text = '10'
+                $text.InvalidateMeasure()
+                $badge.InvalidateMeasure()
+                $badge.Measure($availableSize)
+                $twoDigitWidth = $badge.DesiredSize.Width
+                $singleDigitWidth | Should -Be $twoDigitWidth
+                $text.Text = '1000'
+                $text.InvalidateMeasure()
+                $badge.InvalidateMeasure()
+                $badge.Measure($availableSize)
+                $badge.DesiredSize.Width | Should -BeGreaterThan $twoDigitWidth
+            }
+            finally {
+                $window.Close()
+            }
+        }
+    }
+
     It 'shows pending work in the navigation badge and hides an empty download tray' {
         InModuleScope EvergreenUI {
             $window = Get-EwWorkbenchWindow
