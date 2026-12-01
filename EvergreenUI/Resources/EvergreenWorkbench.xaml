@@ -1689,7 +1689,7 @@
                             <Button x:Name="PruneSelectedNerdioVersionsButton" Content="Prune selected app" Margin="0,0,8,0"
                                     Padding="12,4" IsEnabled="False"
                                     ToolTip="Preview exact versions for one selected, matched existing Shell App without publishing." />
-                            <Button x:Name="PruneNerdioVersionsButton" Content="Preview published apps"
+                            <Button x:Name="PruneNerdioVersionsButton" Content="Preview version pruning"
                                     Padding="12,4" IsEnabled="False"
                                     ToolTip="Preview exact versions for successfully published Shell Apps. No app is selected by default." />
                             <StackPanel Orientation="Horizontal">
