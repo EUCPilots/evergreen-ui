@@ -529,6 +529,7 @@ Describe 'Evergreen Workbench WPF shell' {
                 $window.Icon.UriSource.LocalPath | Should -Be $expectedPath
                 $window.Icon.PixelWidth | Should -BeGreaterThan 0
                 $window.Icon.PixelHeight | Should -BeGreaterThan 0
+                $window.FindName('WorkbenchTitleBar').Child | Should -Be $window.FindName('WorkbenchWindowTitle')
                 $window.WindowStartupLocation = 'Manual'
                 $window.Left = -10000
                 $window.Top = -10000
@@ -536,6 +537,9 @@ Describe 'Evergreen Workbench WPF shell' {
                 $handle = [System.Windows.Interop.WindowInteropHelper]::new($window).Handle
                 [EvergreenUI.WorkbenchCaptionTestNative]::SendMessage(
                     $handle, 0x007F, [IntPtr]::Zero, [IntPtr]::Zero
+                ) | Should -Not -Be ([IntPtr]::Zero)
+                [EvergreenUI.WorkbenchCaptionTestNative]::SendMessage(
+                    $handle, 0x007F, [IntPtr]::new(1), [IntPtr]::Zero
                 ) | Should -Not -Be ([IntPtr]::Zero)
             }
             finally {
@@ -2724,6 +2728,11 @@ Describe 'Evergreen Workbench WPF shell' {
                 $window.Width = 960
                 $window.Show()
                 $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                $brand = $window.FindName('NavigationBrand')
+                $brand | Should -Not -BeNullOrEmpty
+                $brand.IsVisible | Should -BeFalse
+                $brandLogo = $window.FindName('NavigationBrandLogo')
+                $brandLogo.IsVisible | Should -BeFalse
                 $window.FindName('NavigationColumn').ActualWidth | Should -Be 64
                 foreach ($name in @('NavApps', 'NavLibrary', 'NavPackages', 'NavIntune', 'NavNerdio', 'NavSettings', 'NavAbout')) {
                     $button = $window.FindName($name)
@@ -2741,6 +2750,20 @@ Describe 'Evergreen Workbench WPF shell' {
 
                 $window.Width = 1700
                 $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                $brand.IsVisible | Should -BeTrue
+                $brandLogo.IsVisible | Should -BeTrue
+                $brandLogo.Source | Should -Be $window.Icon
+                $brandText = $window.FindName('NavigationBrandText')
+                ($brandText.Children.Text -join ' ') | Should -Be 'Evergreen Workbench'
+                $logoRight = $brandLogo.PointToScreen([System.Windows.Point]::new($brandLogo.ActualWidth, 0)).X
+                $headingLeft = $brandText.PointToScreen([System.Windows.Point]::new(0, 0)).X
+                $logoRight | Should -BeLessThan $headingLeft
+                $headingRight = $brandText.PointToScreen([System.Windows.Point]::new($brandText.ActualWidth, 0)).X
+                $pane = $window.FindName('NavigationPane')
+                $headingRight | Should -BeLessOrEqual $pane.PointToScreen([System.Windows.Point]::new($pane.ActualWidth, 0)).X
+                $brandBottom = $brand.PointToScreen([System.Windows.Point]::new(0, $brand.ActualHeight)).Y
+                $appsTop = $window.FindName('NavApps').PointToScreen([System.Windows.Point]::new(0, 0)).Y
+                $brandBottom | Should -BeLessOrEqual $appsTop
                 $window.FindName('NavigationColumn').ActualWidth | Should -Be 200
                 foreach ($name in @('NavApps', 'NavLibrary', 'NavPackages', 'NavIntune', 'NavNerdio', 'NavSettings', 'NavAbout')) {
                     $button = $window.FindName($name)

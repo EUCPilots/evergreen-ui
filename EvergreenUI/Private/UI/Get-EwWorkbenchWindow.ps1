@@ -70,6 +70,7 @@ function Get-EwWorkbenchWindow {
 
     $navigationColumn = $window.FindName('NavigationColumn')
     $navigationPane = $window.FindName('NavigationPane')
+    $navigationBrand = $window.FindName('NavigationBrand')
     $navigationItems = $window.FindName('NavigationItems')
     $navigationStack = $window.FindName('NavigationItemsStack')
     $navigationFooter = $window.FindName('NavigationFooter')
@@ -104,6 +105,7 @@ function Get-EwWorkbenchWindow {
         $compact = $args[0].ActualWidth -lt 1600
         $navigationColumn.Width = [System.Windows.GridLength]::new($(if ($compact) { 64 } else { 200 }))
         $navigationPane.Padding = [System.Windows.Thickness]::new($(if ($compact) { 4 } else { 16 }))
+        $navigationBrand.Visibility = if ($compact) { 'Collapsed' } else { 'Visible' }
         $navigationItems.Tag = $compact
     }.GetNewClosure())
     $activityLog = $window.FindName('ActivityLog')
