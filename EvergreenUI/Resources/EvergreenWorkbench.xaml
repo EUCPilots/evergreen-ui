@@ -2174,7 +2174,7 @@
                   Grid.Row="2"
                   Header="Activity log"
                   IsExpanded="False"
-                  Margin="24,0,24,12">
+                  Margin="24,0,24,24">
             <StackPanel>
                 <Thumb x:Name="ActivityLogResizeThumb"
                        Height="8"

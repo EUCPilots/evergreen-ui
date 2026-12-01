@@ -174,7 +174,8 @@ Describe 'Evergreen Workbench WPF shell' {
                     [System.Windows.Point]::new(0, $expander.ActualHeight)
                 ).Y
                 $scale = [System.Windows.PresentationSource]::FromVisual($window).CompositionTarget.TransformToDevice.M22
-                ($rootBottom - $expanderBottom) | Should -BeLessThan (16 * $scale)
+                [Math]::Abs(($rootBottom - $expanderBottom) - ($expander.Margin.Right * $scale)) |
+                    Should -BeLessOrEqual 1 -Because 'the bottom spacing matches the horizontal margin'
             }
             finally {
                 $window.Close()
