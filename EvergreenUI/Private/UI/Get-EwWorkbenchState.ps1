@@ -73,6 +73,7 @@ function Get-EwWorkbenchState {
             BrowseLibraryPathButton = $Window.FindName('BrowseLibraryPathButton')
             EvergreenMenuButton = $Window.FindName('EvergreenMenuButton')
             ClearCompletedQueueButton = $Window.FindName('ClearCompletedQueueButton')
+            ClearQueueButton = $Window.FindName('ClearQueueButton')
             DownloadQueueListView = $Window.FindName('DownloadQueueListView')
             DownloadTrayToggleButton = $Window.FindName('DownloadTrayToggleButton')
             DownloadTrayContent = $Window.FindName('DownloadTrayContent')

@@ -76,6 +76,8 @@ function Show-EwWorkbenchDownloadTray {
     $State.DownloadTrayActionButton.IsEnabled = $activeDownload -or
         ($null -eq $State.ActiveJobId -and $pending -gt 0)
     $State.ClearCompletedQueueButton.IsEnabled = $finished -gt 0
+    $State.ClearQueueButton.IsEnabled = $State.Queue.Count -gt 0 -and $downloading -eq 0 -and
+        $null -eq $State.ActiveJobId
     $canAddArtifacts = $State.ArtifactsGrid.SelectedItems.Count -gt 0 -and $null -eq $State.ActiveJobId
     $State.QueueDownloadButton.IsEnabled = $canAddArtifacts
     $State.DownloadNowButton.IsEnabled = $canAddArtifacts

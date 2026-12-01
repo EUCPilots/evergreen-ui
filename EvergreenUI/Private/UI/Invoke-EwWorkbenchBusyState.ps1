@@ -26,6 +26,7 @@ function Invoke-EwWorkbenchBusyState {
             $State.BrowseM365ConfigurationsFolderButton,
             $State.BrowseNerdioDefinitionsFolderButton,
             $State.ClearCompletedQueueButton,
+            $State.ClearQueueButton,
             $State.BrowseLibraryPathButton,
             $State.LoadLibraryButton,
             $State.UpdateLibraryButton,

@@ -570,6 +570,12 @@ function Initialize-EwWorkbenchView {
         }
         & $State.ModuleInvoker -Name 'Show-EwWorkbenchDownloadTray' -Parameters @{ State = $State }
     }.GetNewClosure())
+    $State.ClearQueueButton.Add_Click({
+        if ($null -eq $State.ActiveJobId) {
+            $State.Queue.Clear()
+            & $State.ModuleInvoker -Name 'Show-EwWorkbenchDownloadTray' -Parameters @{ State = $State }
+        }
+    }.GetNewClosure())
     $State.DownloadQueueListView.AddHandler(
         [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent,
         [System.Windows.RoutedEventHandler]{

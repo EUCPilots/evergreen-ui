@@ -2158,6 +2158,7 @@ Describe 'Evergreen Workbench WPF shell' {
                         'Empty' {
                             $state.DownloadTrayPanel.Visibility.ToString() | Should -Be 'Collapsed'
                             $state.ClearCompletedQueueButton.IsEnabled | Should -BeFalse
+                            $state.ClearQueueButton.IsEnabled | Should -BeFalse
                             $state.DownloadTrayActionButton.IsEnabled | Should -BeFalse
                             $state.QueueDownloadButton.IsEnabled | Should -BeTrue
                             $state.DownloadNowButton.IsEnabled | Should -BeTrue
@@ -2176,6 +2177,7 @@ Describe 'Evergreen Workbench WPF shell' {
                             }
                             $state.DownloadTrayContent.Visibility.ToString() | Should -Be 'Collapsed'
                             $state.ClearCompletedQueueButton.IsEnabled | Should -BeTrue
+                            $state.ClearQueueButton.IsEnabled | Should -BeTrue
                             $state.DownloadTrayActionButton.IsEnabled | Should -BeTrue
                         }
                         'Expanded' {
@@ -2188,6 +2190,7 @@ Describe 'Evergreen Workbench WPF shell' {
                             Invoke-EwWorkbenchBusyState -State $state -IsBusy $true
                             $state.DownloadTrayActionButton.Content | Should -Be 'Stop'
                             $state.DownloadTrayActionButton.IsEnabled | Should -BeTrue
+                            $state.ClearQueueButton.IsEnabled | Should -BeFalse
                             $state.QueueDownloadButton.IsEnabled | Should -BeFalse
                             $state.DownloadNowButton.IsEnabled | Should -BeFalse
                         }
@@ -4410,6 +4413,40 @@ Import-Module -Name '$modulePath' -Force
             finally {
                 $state.ActiveJobId = $null
                 $state.ActiveJobKind = ''
+                $window.Close()
+            }
+        }
+    }
+
+    It 'clears every queued download in one action when idle' {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                foreach ($status in 'Pending', 'Downloaded', 'Failed') {
+                    $state.Queue.Add([PSCustomObject]@{
+                            Id = $status
+                            AppName = 'Example'
+                            Version = '1.0'
+                            Architecture = 'x64'
+                            Status = $status
+                            URI = 'https://example.test/installer.exe'
+                            SavedPath = ''
+                        })
+                }
+
+                $state.ClearQueueButton.Content | Should -Be 'Clear queue'
+                $state.ClearQueueButton.IsEnabled | Should -BeTrue
+                $click = [System.Windows.RoutedEventArgs]::new(
+                    [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
+                )
+                $state.ClearQueueButton.RaiseEvent($click)
+
+                $state.Queue.Count | Should -Be 0
+                $state.ClearQueueButton.IsEnabled | Should -BeFalse
+                $state.DownloadTrayPanel.Visibility.ToString() | Should -Be 'Collapsed'
+            }
+            finally {
                 $window.Close()
             }
         }

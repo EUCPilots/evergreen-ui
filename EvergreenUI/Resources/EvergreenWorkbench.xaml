@@ -868,11 +868,21 @@
                                        Margin="0,0,12,0"
                                        TextTrimming="CharacterEllipsis"
                                        ToolTip="Saved download folder" />
-                            <ToggleButton x:Name="DownloadTrayToggleButton"
-                                          Grid.Column="1"
-                                          Content="Show queue"
-                                          Padding="8,4"
-                                          AutomationProperties.Name="Show or hide the download queue" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <Button x:Name="ClearQueueButton"
+                                        Content="Clear queue"
+                                        MinHeight="32"
+                                        Padding="12,4"
+                                        Margin="0,0,8,0"
+                                        VerticalAlignment="Center"
+                                        IsEnabled="False"
+                                        AutomationProperties.HelpText="Remove all items from the download queue" />
+                                <ToggleButton x:Name="DownloadTrayToggleButton"
+                                              Content="Show queue"
+                                              MinHeight="32"
+                                              Padding="8,4"
+                                              AutomationProperties.Name="Show or hide the download queue" />
+                            </StackPanel>
                         </Grid>
                         <Grid x:Name="DownloadTrayContent"
                               Grid.Row="1"
