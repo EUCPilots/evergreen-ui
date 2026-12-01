@@ -42,7 +42,8 @@ namespace EvergreenUI {
 '@ -ErrorAction Stop
     }
 
-    if (Test-EwWorkbenchMicaAvailable -Window $Window -HighContrast $HighContrast) {
+    $micaAvailable = Test-EwWorkbenchMicaAvailable -Window $Window -HighContrast $HighContrast
+    if ($micaAvailable) {
         if ($Window.Background -ne [System.Windows.Media.Brushes]::Transparent) {
             $Window.Background = [System.Windows.Media.Brushes]::Transparent
             Write-Verbose -Message 'EvergreenUI: Enabled the WPF Mica backdrop behind the native window.'
@@ -72,6 +73,23 @@ namespace EvergreenUI {
                 Write-Verbose -Message "EvergreenUI: Could not resolve a solid colour for title bar attribute $attribute; using the Windows default."
             }
         }
-        $null = Invoke-EwWorkbenchDwmAttribute -Handle $handle -Attribute $attribute -Value $colorRef
+        $isCaption = $attribute -eq [EvergreenUI.WorkbenchChromeInterop]::CaptionColor
+        # DWMWA_COLOR_NONE suppresses caption fill on supported Windows; retry a solid color if rejected.
+        $requestedColor = if ($isCaption -and $micaAvailable) { -2 } else { $colorRef }
+        $result = Invoke-EwWorkbenchDwmAttribute -Handle $handle -Attribute $attribute -Value $requestedColor
+        if ($isCaption) {
+            $titleBar = $Window.FindName('WorkbenchTitleBar')
+            if ($micaAvailable -and $result -eq 0) {
+                $titleBar.Background = [System.Windows.Media.Brushes]::Transparent
+            }
+            else {
+                if ($micaAvailable) {
+                    $null = Invoke-EwWorkbenchDwmAttribute -Handle $handle -Attribute $attribute -Value $colorRef
+                }
+                $titleBar.SetResourceReference(
+                    [System.Windows.Controls.Border]::BackgroundProperty, 'ApplicationBackgroundBrush'
+                )
+            }
+        }
     }
 }

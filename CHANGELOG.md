@@ -5,6 +5,7 @@
 ### Workbench window
 
 - Add an integrated themed title bar that preserves native Windows caption buttons and resizing, keeps the WPF Mica body, and anchors the activity log at the bottom of the window.
+- Extend Mica into the title bar when available, preserving native caption controls and solid themed fallbacks for high contrast, unavailable backdrops, or rejected native caption-fill suppression.
 
 ## [2.1.0]
 
