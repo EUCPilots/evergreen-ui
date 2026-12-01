@@ -11,6 +11,5 @@ function Invoke-EwWorkbenchMaintenanceStale {
     $State.AppsDisplayStale = $true
     $State.AppCountLabel.Text = "STALE: $($State.AppCountLabel.Text -replace '^STALE: ', '')"
     $State.ArtifactCountLabel.Text = "STALE: $($State.ArtifactCountLabel.Text -replace '^STALE: ', '')"
-    $State.AppsMaintenanceStatusLabel.Text = "$($State.MaintenanceContext.Outcome) Apps STALE: refresh failed: $Message"
-    Write-EwWorkbenchLog -State $State -Message $State.AppsMaintenanceStatusLabel.Text -Level Error
+    Write-EwWorkbenchLog -State $State -Message "$($State.MaintenanceContext.Outcome) Apps STALE: refresh failed: $Message" -Level Error
 }

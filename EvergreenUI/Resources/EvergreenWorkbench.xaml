@@ -848,6 +848,7 @@
                                             Content="Download"
                                             Height="Auto"
                                             MinHeight="32"
+                                            MinWidth="90"
                                             Padding="12,4"
                                             Margin="8,0,0,0"
                                             VerticalAlignment="Center"
@@ -2170,12 +2171,6 @@
             </Grid>
 
             <DockPanel Grid.Row="2" Margin="0,12,0,0">
-                <TextBlock x:Name="AppsMaintenanceStatusLabel"
-                           DockPanel.Dock="Top"
-                           Text="Maintenance ready"
-                           TextWrapping="Wrap"
-                           Visibility="{Binding Visibility, ElementName=AppsPanel}"
-                           Margin="0,0,0,8" />
                 <ProgressBar x:Name="JobProgressBar"
                              Height="6"
                              Minimum="0"

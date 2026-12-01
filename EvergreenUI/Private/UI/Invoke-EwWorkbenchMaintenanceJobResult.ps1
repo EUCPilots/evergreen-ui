@@ -34,7 +34,6 @@ function Invoke-EwWorkbenchMaintenanceJobResult {
             $State.MaintenanceContext.Outcome = "$name $(if ($changed) { 'partially completed' } else { 'failed' }): $errorMessage"
             Write-EwWorkbenchLog -State $State -Message $State.MaintenanceContext.Outcome -Level Error
         }
-        $State.AppsMaintenanceStatusLabel.Text = $State.MaintenanceContext.Outcome
         if ($Kind -eq 'CacheClear' -and $null -ne $result -and $null -ne $result.PSObject.Properties['RemovedEntryCount']) {
             $entryCount = if ($null -ne $result.PSObject.Properties['EntryCountKnown'] -and -not $result.EntryCountKnown) {
                 'Entry count unavailable'
@@ -82,6 +81,6 @@ function Invoke-EwWorkbenchMaintenanceJobResult {
     $State.AppsDisplayStale = $false
     $State.AppCountLabel.Text = $State.AppCountLabel.Text -replace '^STALE: ', ''
     $State.ArtifactCountLabel.Text = $State.ArtifactCountLabel.Text -replace '^STALE: ', ''
-    $State.AppsMaintenanceStatusLabel.Text = "$($State.MaintenanceContext.Outcome) Apps refreshed."
+    Write-EwWorkbenchLog -State $State -Message "$($State.MaintenanceContext.Outcome) Apps refreshed."
     return ''
 }

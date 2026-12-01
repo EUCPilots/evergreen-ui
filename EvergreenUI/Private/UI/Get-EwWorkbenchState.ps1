@@ -43,7 +43,6 @@ function Get-EwWorkbenchState {
             UpdateEvergreenButton = $Window.FindName('UpdateEvergreenButton')
             ClearWorkbenchCacheButton = $Window.FindName('ClearWorkbenchCacheButton')
             OpenCacheFolderButton = $Window.FindName('OpenCacheFolderButton')
-            AppsMaintenanceStatusLabel = $Window.FindName('AppsMaintenanceStatusLabel')
             ProgressReadIndex = 0
             InformationReadIndex = 0
             ErrorReadIndex = 0

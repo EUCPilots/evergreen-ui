@@ -29,7 +29,8 @@ function Invoke-EwWorkbenchJobMonitor {
             ($State.Contains('InstallRefreshPending') -and $State.InstallRefreshPending)
         $definitionsLoadWaiting = $State.ActiveJobKind -eq 'PackageDefinitions' -or
             ($State.Contains('PackageDefinitionsLoadPending') -and $State.PackageDefinitionsLoadPending)
-        $message = "Could not read the active job: $($_.Exception.Message)"
+        $snapshotErrorMessage = $_.Exception.Message
+        $message = "Could not read the active job: $snapshotErrorMessage"
         if ($installRefreshWaiting) {
             $message += ' Local detection refresh pending; waiting for its status.'
         }
@@ -62,6 +63,7 @@ function Invoke-EwWorkbenchJobMonitor {
                 catch {
                     Write-EwWorkbenchLog -State $State -Message "Could not remove unusable refresh job ${unavailableJobId}: $($_.Exception.Message)" -Level Warning
                 }
+                Write-EwWorkbenchLog -State $State -Message "$($State.MaintenanceContext.Outcome) Apps STALE: refresh failed: $snapshotErrorMessage" -Level Error
             }
             finally {
                 $State.ActiveJobId = $null

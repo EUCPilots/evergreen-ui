@@ -20,7 +20,7 @@ function Invoke-EwWorkbenchMaintenanceAction {
             Write-EwWorkbenchLog -State $State -Message "Creating and opening Workbench cache folder: $path"
             $null = [System.IO.Directory]::CreateDirectory($path)
             Start-Process -FilePath $path -ErrorAction Stop
-            $State.AppsMaintenanceStatusLabel.Text = 'Cache folder opened.'
+            Write-EwWorkbenchLog -State $State -Message 'Cache folder opened.'
             return
         }
         if ($Action -eq 'Clear') {
@@ -48,26 +48,26 @@ function Invoke-EwWorkbenchMaintenanceAction {
         }
         switch ($Action) {
             'Update' {
-                $State.AppsMaintenanceStatusLabel.Text = 'Updating Evergreen application data...'
+                Write-EwWorkbenchLog -State $State -Message 'Updating Evergreen application data...'
                 Invoke-EwWorkbenchJob -State $State -Kind 'EvergreenUpdate' -Name 'Update Evergreen application data' -ScriptBlock {
                     Update-EwEvergreen -Confirm:$false -InformationAction Continue -ErrorAction Stop
                 }
             }
             'Clear' {
-                $State.AppsMaintenanceStatusLabel.Text = 'Clearing Workbench caches...'
+                Write-EwWorkbenchLog -State $State -Message 'Clearing Workbench caches...'
                 Invoke-EwWorkbenchJob -State $State -Kind 'CacheClear' -Name 'Clear Workbench caches' -ScriptBlock {
                     Clear-EwCache -Confirm:$false -InformationAction Continue -ErrorAction Stop
                 }
             }
             'Catalog' {
-                $State.AppsMaintenanceStatusLabel.Text = "$($State.MaintenanceContext.Outcome) Refreshing Apps..."
+                Write-EwWorkbenchLog -State $State -Message "$($State.MaintenanceContext.Outcome) Refreshing Apps..."
                 Invoke-EwWorkbenchJob -State $State -Kind 'MaintenanceCatalog' -Name 'Reload catalog after maintenance' -ScriptBlock {
                     Get-EwApp -Force -ErrorAction Stop
                 }
             }
             'ReloadVersions' {
                 if ($null -eq $State.CurrentApp) {
-                    $State.AppsMaintenanceStatusLabel.Text = 'Select an application to reload its versions.'
+                    Write-EwWorkbenchLog -State $State -Message 'Select an application to reload its versions.' -Level Warning
                     return
                 }
                 $appName = [string]$State.CurrentApp.Name
@@ -91,7 +91,8 @@ function Invoke-EwWorkbenchMaintenanceAction {
             Invoke-EwWorkbenchMaintenanceStale -State $State -Message $message
             return
         }
-        else { $State.AppsMaintenanceStatusLabel.Text = "$Action failed: $message" }
-        Write-EwWorkbenchLog -State $State -Message $State.AppsMaintenanceStatusLabel.Text -Level Error
+        else {
+            Write-EwWorkbenchLog -State $State -Message "$Action failed: $message" -Level Error
+        }
     }
 }

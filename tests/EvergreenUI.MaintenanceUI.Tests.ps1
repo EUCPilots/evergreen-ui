@@ -74,7 +74,7 @@ Describe 'Apps maintenance' {
                 $menuItem.Icon.FontFamily.Source | Should -Be 'Segoe Fluent Icons, Segoe MDL2 Assets'
                 $menuItem.Icon.VerticalAlignment | Should -Be ([System.Windows.VerticalAlignment]::Center)
             }
-            $window.FindName('AppsMaintenanceStatusLabel') | Should -Not -BeNullOrEmpty
+            $window.FindName('AppsMaintenanceStatusLabel') | Should -BeNullOrEmpty
             $state.UpdateEvergreenButton.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.MenuItem]::ClickEvent))
             $state.ActiveJobKind | Should -Be 'EvergreenUpdate'
             $state.UpdateEvergreenButton.IsEnabled | Should -BeFalse
@@ -184,6 +184,8 @@ Describe 'Apps maintenance' {
             $state.CurrentApp = $null
             Invoke-EwWorkbenchMaintenanceAction -State $state -Action ReloadVersions
             Should -Invoke Start-EwJob -Times 1
+            $state.StatusLabel.Text | Should -Be 'Select an application to reload its versions.'
+            $state.ActivityLog.Text | Should -Match 'Select an application to reload its versions.'
         }
 
         It 'declines clear without starting any job' {
@@ -197,6 +199,8 @@ Describe 'Apps maintenance' {
             Mock Confirm-EwWorkbenchCacheClear { $true }
             Invoke-EwWorkbenchMaintenanceAction -State $state -Action Clear
             $state.ActiveJobKind | Should -Be 'CacheClear'
+            $state.StatusLabel.Text | Should -Be 'Clear Workbench caches started.'
+            $state.ActivityLog.Text | Should -Match 'Clearing Workbench caches'
             Should -Invoke Start-EwJob -Times 1 -ParameterFilter { $ScriptBlock.ToString() -match 'Clear-EwCache -Confirm:\$false' }
         }
 
@@ -257,7 +261,8 @@ Describe 'Apps maintenance' {
         It 'retains the display and starts no refresh when maintenance fails entirely' {
             $job = [PSCustomObject]@{ State = 'Completed'; TerminatingError = $null; Output = @([PSCustomObject]@{ Succeeded = $false; Error = 'update failed' }) }
             Invoke-EwWorkbenchMaintenanceJobResult -State $state -Kind EvergreenUpdate -Job $job | Should -Be ''
-            $state.AppsMaintenanceStatusLabel.Text | Should -Match 'failed.*update failed'
+            $state.StatusLabel.Text | Should -Match 'failed.*update failed'
+            $state.ActivityLog.Text | Should -Match 'failed.*update failed'
             $state.AllArtifacts[0] | Should -Be $artifact
             $state.AppsDisplayStale | Should -BeFalse
             Should -Invoke Start-EwJob -Times 0
@@ -298,7 +303,8 @@ Describe 'Apps maintenance' {
             Invoke-EwWorkbenchJobMonitor -State $state
             Should -Invoke Start-EwJob -Times 0
             $state.ActiveJobId | Should -BeNullOrEmpty
-            $state.AppsMaintenanceStatusLabel.Text | Should -Match 'succeeded.*STALE.*cleanup unavailable'
+            $state.StatusLabel.Text | Should -Match 'succeeded.*STALE.*cleanup unavailable'
+            $state.ActivityLog.Text | Should -Match 'succeeded.*STALE.*cleanup unavailable'
             $state.AllArtifacts[0] | Should -Be $artifact
         }
 
@@ -322,7 +328,8 @@ Describe 'Apps maintenance' {
             $state.ActiveJobId | Should -BeNullOrEmpty
             $state.ActiveJobKind | Should -Be ''
             $state.AppsDisplayStale | Should -BeTrue
-            $state.AppsMaintenanceStatusLabel.Text | Should -Match 'partially completed.*locked entry.*STALE'
+            $state.StatusLabel.Text | Should -Match 'partially completed.*locked entry.*STALE'
+            $state.ActivityLog.Text | Should -Match 'partially completed.*locked entry.*STALE'
             $state.AppCatalog[0] | Should -Be $app
             $state.AllArtifacts[0] | Should -Be $artifact
             $state.Queue.Count | Should -Be 1
@@ -386,7 +393,8 @@ Describe 'Apps maintenance' {
             Invoke-EwWorkbenchMaintenanceJobResult -State $state -Kind MaintenanceCatalog -Job $catalog | Should -Be 'Artifacts'
             $versions = [PSCustomObject]@{ State = 'Completed'; TerminatingError = $null; Output = @($artifact) }
             Invoke-EwWorkbenchMaintenanceJobResult -State $state -Kind MaintenanceArtifacts -Job $versions | Should -Be ''
-            $state.AppsMaintenanceStatusLabel.Text | Should -Match 'locked cache entry.*Apps refreshed'
+            $state.StatusLabel.Text | Should -Match 'locked cache entry.*Apps refreshed'
+            $state.ActivityLog.Text | Should -Match 'locked cache entry.*Apps refreshed'
         }
 
         It 'marks previous catalog and Artifacts STALE on refresh failure without losing the maintenance outcome' -ForEach @(
@@ -399,7 +407,8 @@ Describe 'Apps maintenance' {
             $state.AppCatalog[0] | Should -Be $app
             $state.AllArtifacts[0] | Should -Be $artifact
             $state.AppsDisplayStale | Should -BeTrue
-            $state.AppsMaintenanceStatusLabel.Text | Should -Match 'Update succeeded.*STALE.*refresh failed'
+            $state.StatusLabel.Text | Should -Match 'Update succeeded.*STALE.*refresh failed'
+            $state.ActivityLog.Text | Should -Match 'Update succeeded.*STALE.*refresh failed'
             $state.ArtifactCountLabel.Text | Should -Match '^STALE'
             $state.Queue[0].Artifact | Should -Be $artifact
         }
@@ -470,7 +479,8 @@ Describe 'Apps maintenance' {
             Invoke-EwWorkbenchMaintenanceJobResult -State $state -Kind MaintenanceArtifacts -Job $job | Should -Be ''
             $state.AppCatalog[0] | Should -Be $app
             $state.AllArtifacts[0] | Should -Be $artifact
-            $state.AppsMaintenanceStatusLabel.Text | Should -Match 'STALE.*metadata unavailable'
+            $state.StatusLabel.Text | Should -Match 'STALE.*metadata unavailable'
+            $state.ActivityLog.Text | Should -Match 'STALE.*metadata unavailable'
         }
 
         It 'forwards native maintenance progress and information into the existing ActivityLog' {
@@ -514,7 +524,7 @@ Describe 'Apps maintenance' {
             Should -Invoke Start-Process -Times 1
             Mock Start-Process { throw 'Explorer unavailable' }
             Invoke-EwWorkbenchMaintenanceAction -State $state -Action Open
-            $state.AppsMaintenanceStatusLabel.Text | Should -Match 'Open failed.*Explorer unavailable'
+            $state.StatusLabel.Text | Should -Match 'Open failed.*Explorer unavailable'
             $state.ActivityLog.Text | Should -Match 'Explorer unavailable'
         }
     }
