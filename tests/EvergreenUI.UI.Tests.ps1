@@ -3748,7 +3748,8 @@ Import-Module -Name '$modulePath' -Force
                         Should -Be $owner.TryFindResource('ApplicationBackgroundBrush').Color
                     $dialog.Foreground.Color | Should -Be $dialog.TryFindResource('TextFillColorPrimaryBrush').Color
                     $cancel = $dialog.FindName('CancelLibraryRemovalButton')
-                    $cancel.Style | Should -Be $dialog.TryFindResource('AccentButtonStyle')
+                    $cancel.Style | Should -Not -Be $dialog.TryFindResource('AccentButtonStyle')
+                    $cancel.Background.Color | Should -Be $owner.FindName('RemoveLibraryVersionsButton').Background.Color
                     $cancel.IsDefault | Should -BeTrue
                     $cancel.IsCancel | Should -BeTrue
                     $dialog.FindName('ConfirmLibraryRemovalButton').IsDefault | Should -BeFalse
