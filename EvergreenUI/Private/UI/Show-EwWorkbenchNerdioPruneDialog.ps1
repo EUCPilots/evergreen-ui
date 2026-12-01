@@ -36,6 +36,7 @@ function Show-EwWorkbenchNerdioPruneDialog {
         $window.MaxHeight = [Math]::Max(240, [Math]::Min(640, $Owner.ActualHeight - 64))
     }
     Initialize-EwWorkbenchWindowAppearance -Window $window
+    Initialize-EwWorkbenchDialogChrome -Window $window
 
     $retentionLabel = $window.FindName('NerdioPruneRetentionText')
     $retentionLabel.Text = if (@($Plans | Where-Object { $_.PublishedVersion }).Count -gt 0) {

@@ -46,6 +46,12 @@ namespace EvergreenUI {
         [DllImport("user32.dll")]
         public static extern IntPtr SendMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
         [DllImport("user32.dll")]
+        public static extern bool PrintWindow(IntPtr hwnd, IntPtr dc, uint flags);
+        [DllImport("user32.dll")]
+        public static extern uint GetDpiForWindow(IntPtr hwnd);
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
+        [DllImport("user32.dll")]
         private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
         [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW", SetLastError = true)]
         private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
@@ -72,6 +78,10 @@ namespace EvergreenUI {
         public static int[] GetFrameBounds(IntPtr hwnd) {
             int result = DwmGetWindowAttribute(hwnd, 9, out Rect rect, Marshal.SizeOf<Rect>());
             if (result != 0) Marshal.ThrowExceptionForHR(result);
+            return new[] { rect.Left, rect.Top, rect.Right, rect.Bottom };
+        }
+        public static int[] GetWindowBounds(IntPtr hwnd) {
+            if (!GetWindowRect(hwnd, out Rect rect)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
             return new[] { rect.Left, rect.Top, rect.Right, rect.Bottom };
         }
         public static int[] GetCaptionButtonBounds(IntPtr hwnd) {
@@ -4068,6 +4078,72 @@ Import-Module -Name '$modulePath' -Force
                     Should -Be $dialog.TryFindResource('SystemFillColorCriticalBrush').Color
                 $yesButton.Foreground.Color |
                     Should -Be $dialog.TryFindResource('TextFillColorInverseBrush').Color
+            }
+            finally {
+                if ($null -ne $dialog) { $dialog.Close() }
+                $owner.Close()
+            }
+        }
+    }
+
+    It 'does not render a process icon in the <DialogType> dialog title bar in <Theme> mode' -Skip:$isGitHubRunner -ForEach @(
+        @{ DialogType = 'confirmation'; Theme = 'Light' }
+        @{ DialogType = 'confirmation'; Theme = 'Dark' }
+        @{ DialogType = 'library removal'; Theme = 'Light' }
+        @{ DialogType = 'library removal'; Theme = 'Dark' }
+    ) {
+        InModuleScope EvergreenUI -Parameters @{ DialogType = $DialogType; Theme = $Theme } {
+            $owner = Get-EwWorkbenchWindow
+            $dialog = $null
+            $observed = @{ Error = $null; DifferentPixels = -1 }
+            try {
+                $owner.Show()
+                $dialog = if ($DialogType -eq 'confirmation') {
+                    New-EwWorkbenchConfirmationDialog -Owner $owner -Title 'Confirm action' -Message 'Continue?' -DefaultYes $false
+                }
+                else {
+                    New-EwWorkbenchLibraryRemovalDialog -Owner $owner -Path 'C:\Temp\Library' `
+                        -Name 'Example' -Row @() -EntireApplication $false
+                }
+                $dialog.ThemeMode = [System.Windows.ThemeMode]::$Theme
+                $dialog.Title = ''
+                $null = $dialog.Dispatcher.BeginInvoke([action]{
+                    try {
+                        $handle = [System.Windows.Interop.WindowInteropHelper]::new($dialog).Handle
+                        $bounds = [EvergreenUI.WorkbenchCaptionTestNative]::GetWindowBounds($handle)
+                        $scale = [EvergreenUI.WorkbenchCaptionTestNative]::GetDpiForWindow($handle) / 96.0
+                        $bitmap = [System.Drawing.Bitmap]::new(($bounds[2] - $bounds[0]), ($bounds[3] - $bounds[1]))
+                        $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+                        try {
+                            $dc = $graphics.GetHdc()
+                            try {
+                                if (-not [EvergreenUI.WorkbenchCaptionTestNative]::PrintWindow($handle, $dc, 2)) {
+                                    throw 'Could not capture the dialog window.'
+                                }
+                            }
+                            finally { $graphics.ReleaseHdc($dc) }
+                            $background = $bitmap.GetPixel([int](40 * $scale), [int](15 * $scale))
+                            $differentPixels = 0
+                            for ($y = [int](9 * $scale); $y -lt [int](21 * $scale); $y++) {
+                                for ($x = [int](13 * $scale); $x -lt [int](28 * $scale); $x++) {
+                                    $pixel = $bitmap.GetPixel($x, $y)
+                                    if ([Math]::Abs([int]$pixel.R - [int]$background.R) -gt 50 -or
+                                        [Math]::Abs([int]$pixel.G - [int]$background.G) -gt 50 -or
+                                        [Math]::Abs([int]$pixel.B - [int]$background.B) -gt 50) {
+                                        $differentPixels++
+                                    }
+                                }
+                            }
+                            $observed.DifferentPixels = $differentPixels
+                        }
+                        finally { $graphics.Dispose(); $bitmap.Dispose() }
+                    }
+                    catch { $observed.Error = $_.Exception.Message }
+                    finally { $dialog.Close() }
+                }.GetNewClosure(), [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                $null = $dialog.ShowDialog()
+                $observed.Error | Should -BeNullOrEmpty
+                $observed.DifferentPixels | Should -Be 0 -Because 'the caption icon area should contain only the background'
             }
             finally {
                 if ($null -ne $dialog) { $dialog.Close() }

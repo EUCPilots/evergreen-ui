@@ -70,5 +70,6 @@ function New-EwWorkbenchLibraryRemovalDialog {
         $null = $cancelButton.Focus()
     }.GetNewClosure())
     Initialize-EwWorkbenchWindowAppearance -Window $dialog
+    Initialize-EwWorkbenchDialogChrome -Window $dialog
     return $dialog
 }
