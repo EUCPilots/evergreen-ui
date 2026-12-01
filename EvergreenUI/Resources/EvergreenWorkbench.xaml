@@ -600,8 +600,10 @@
                                     Margin="12,4"
                                     Background="{DynamicResource SubtleFillColorSecondaryBrush}" />
                             <Button x:Name="EvergreenMenuButton"
+                                    Style="{DynamicResource AccentButtonStyle}"
                                     Height="Auto"
                                     MinHeight="32"
+                                    MinWidth="110"
                                     Padding="12,4"
                                     ToolTip="Refresh the catalog or manage Evergreen data and the Workbench cache"
                                     AutomationProperties.Name="Actions">
@@ -803,7 +805,6 @@
                                             AutomationProperties.Name="Change destination" />
                                     <Button x:Name="DownloadTrayActionButton"
                                             Content="Download"
-                                            Style="{DynamicResource AccentButtonStyle}"
                                             Height="Auto"
                                             MinHeight="32"
                                             Padding="12,4"

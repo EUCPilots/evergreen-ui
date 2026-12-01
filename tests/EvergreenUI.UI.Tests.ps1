@@ -403,8 +403,11 @@ Describe 'Evergreen Workbench WPF shell' {
                 $count = $window.FindName('AppCountLabel')
                 $separator = $window.FindName('AppsActionsSeparator')
                 $actions = $window.FindName('EvergreenMenuButton')
+                $download = $window.FindName('DownloadTrayActionButton')
 
                 $search.ActualWidth | Should -Be 315
+                $actions.MinWidth | Should -Be 110
+                $actions.ActualWidth | Should -BeGreaterOrEqual 110
                 [System.Windows.Automation.AutomationProperties]::GetName($search) | Should -Be 'Search applications'
                 [System.Windows.Automation.AutomationProperties]::GetName($actions) | Should -Be 'Actions'
                 $icon.IsHitTestVisible | Should -BeFalse
@@ -448,6 +451,8 @@ Describe 'Evergreen Workbench WPF shell' {
                 foreach ($mode in 'Light', 'Dark') {
                     $window.ThemeMode = [System.Windows.ThemeMode]::$mode
                     $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    $actions.Style | Should -Be $window.TryFindResource('AccentButtonStyle')
+                    $download.Style | Should -Not -Be $window.TryFindResource('AccentButtonStyle')
                     $icon.Foreground | Should -Be $window.TryFindResource('TextFillColorSecondaryBrush')
                     $separator.Background | Should -Be $window.TryFindResource('SubtleFillColorSecondaryBrush')
                     if (-not [System.Windows.SystemParameters]::HighContrast) {

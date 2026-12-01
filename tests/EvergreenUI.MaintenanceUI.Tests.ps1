@@ -49,7 +49,31 @@ Describe 'Apps maintenance' {
             @($state.EvergreenMenu.Items |
                     Where-Object { $_ -is [System.Windows.Controls.MenuItem] } |
                     ForEach-Object { $_.Header }) |
-                Should -Be @('Refresh catalog', 'Reload selected app versions', 'Update Evergreen', 'Clear Workbench cache', 'Open cache folder')
+                Should -Be @('Refresh catalog', 'Reload selected app versions', 'Update Evergreen apps', 'Clear Workbench cache', 'Open cache folder')
+            @($state.EvergreenMenu.Items |
+                    ForEach-Object {
+                        if ($_ -is [System.Windows.Controls.Separator]) { 'Separator' }
+                        elseif ($_ -is [System.Windows.Controls.MenuItem]) { $_.Header }
+                    }) |
+                Should -Be @('Refresh catalog', 'Reload selected app versions', 'Separator', 'Update Evergreen apps', 'Separator', 'Clear Workbench cache', 'Open cache folder')
+            @(
+                $state.RefreshAppsButton.Icon.Text
+                $state.ReloadAppVersionsButton.Icon.Text
+                $state.UpdateEvergreenButton.Icon.Text
+                $state.ClearWorkbenchCacheButton.Icon.Text
+                $state.OpenCacheFolderButton.Icon.Text
+            ) | Should -Be @([char]0xE72C, [char]0xE72C, [char]0xE895, [char]0xE894, [char]0xE8DA)
+            foreach ($menuItem in @(
+                $state.RefreshAppsButton
+                $state.ReloadAppVersionsButton
+                $state.UpdateEvergreenButton
+                $state.ClearWorkbenchCacheButton
+                $state.OpenCacheFolderButton
+            )) {
+                $menuItem.Icon | Should -BeOfType ([System.Windows.Controls.TextBlock])
+                $menuItem.Icon.FontFamily.Source | Should -Be 'Segoe Fluent Icons, Segoe MDL2 Assets'
+                $menuItem.Icon.VerticalAlignment | Should -Be ([System.Windows.VerticalAlignment]::Center)
+            }
             $window.FindName('AppsMaintenanceStatusLabel') | Should -Not -BeNullOrEmpty
             $state.UpdateEvergreenButton.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.MenuItem]::ClickEvent))
             $state.ActiveJobKind | Should -Be 'EvergreenUpdate'
