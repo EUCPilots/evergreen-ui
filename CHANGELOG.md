@@ -1,11 +1,26 @@
 # Changelog
 
-## [Unreleased]
+## [2.2.0]
 
 ### Workbench window
 
 - Add an integrated themed title bar that preserves native Windows caption buttons and resizing, keeps the WPF Mica body, and anchors the activity log at the bottom of the window.
 - Extend Mica into the title bar when available, preserving native caption controls and solid themed fallbacks for high contrast, unavailable backdrops, or rejected native caption-fill suppression.
+- Move Workbench branding into the expanded navigation pane and remove the header and navigation borders.
+- Align the activity log with the window's bottom and side spacing.
+
+### Apps and downloads
+
+- Add a Clear queue action that removes all queued downloads when no jobs are active, and keep the queue count badge stable as the count changes.
+- Refine the Apps Actions menu with maintenance icons and separators, clarify the Evergreen update label, and use accent styling for Actions.
+
+### Nerdio
+
+- Improve version-pruning previews by showing retrieval failures per app without blocking other previews, filtering saved offers to the current complete destination, and preserving skipped recovery records.
+
+### Dialogs
+
+- Hide PowerShell process icons in Workbench dialogs and use neutral styling for the Library removal Cancel action.
 
 ## [2.1.0]
 
