@@ -108,7 +108,6 @@ function Get-EwWorkbenchWindow {
         $navigationBrand.Visibility = if ($compact) { 'Collapsed' } else { 'Visible' }
         $navigationItems.Tag = $compact
     }.GetNewClosure())
-
     $activityLog = $window.FindName('ActivityLog')
     $resizeLog = {
         param([double]$change)
@@ -132,5 +131,7 @@ function Get-EwWorkbenchWindow {
     }.GetNewClosure())
 
     Initialize-EwWorkbenchWindowAppearance -Window $window
+    Initialize-EwWorkbenchCaptionButtonCutout -Window $window
+    Initialize-EwWorkbenchMaximizeWorkArea -Window $window
     return $window
 }

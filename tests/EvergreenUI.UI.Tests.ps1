@@ -51,6 +51,14 @@ namespace EvergreenUI {
         private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool SetWindowPos(IntPtr hwnd, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetDC(IntPtr hwnd);
+        [DllImport("user32.dll")]
+        private static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
+        [DllImport("gdi32.dll")]
+        private static extern uint GetPixel(IntPtr dc, int x, int y);
+        [DllImport("dwmapi.dll")]
+        public static extern int DwmFlush();
         [DllImport("dwmapi.dll")]
         private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out Rect rect, int size);
 
@@ -65,6 +73,22 @@ namespace EvergreenUI {
             int result = DwmGetWindowAttribute(hwnd, 9, out Rect rect, Marshal.SizeOf<Rect>());
             if (result != 0) Marshal.ThrowExceptionForHR(result);
             return new[] { rect.Left, rect.Top, rect.Right, rect.Bottom };
+        }
+        public static int[] GetCaptionButtonBounds(IntPtr hwnd) {
+            int result = DwmGetWindowAttribute(hwnd, 5, out Rect rect, Marshal.SizeOf<Rect>());
+            if (result != 0) Marshal.ThrowExceptionForHR(result);
+            return new[] { rect.Left, rect.Top, rect.Right, rect.Bottom };
+        }
+        public static int[] GetScreenPixel(int x, int y) {
+            IntPtr dc = GetDC(IntPtr.Zero);
+            if (dc == IntPtr.Zero) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+            try {
+                uint color = GetPixel(dc, x, y);
+                if (color == uint.MaxValue) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                return new[] { (int)(color & 255), (int)((color >> 8) & 255), (int)((color >> 16) & 255) };
+            } finally {
+                ReleaseDC(IntPtr.Zero, dc);
+            }
         }
         public static void SetWindowBounds(IntPtr hwnd, int x, int y, int width, int height) {
             if (!SetWindowPos(hwnd, IntPtr.Zero, x, y, width, height, 0x214)) {
@@ -83,6 +107,173 @@ AfterAll {
 }
 
 Describe 'Evergreen Workbench WPF shell' {
+    It 'refreshes the caption cutout in a modal window without capturing caller state' {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            $state = [PSCustomObject]@{ Window = $window }
+            $updateCaptionCutout = $null
+            $errorsBefore = @($Error)
+            $modal = @{ Tick = 0; RefreshCount = 0 }
+            $timer = [System.Windows.Threading.DispatcherTimer]::new()
+            $timer.Interval = [timespan]::FromMilliseconds(100)
+            $timer.Add_Tick({
+                $modal.Tick++
+                if ($modal.Tick -in 1, 3) {
+                    $window.FindName('WorkbenchRoot').Clip = $null
+                    $handle = [System.Windows.Interop.WindowInteropHelper]::new($window).Handle
+                    $null = [EvergreenUI.WorkbenchCaptionTestNative]::SendMessage(
+                        $handle, 0x031E, [IntPtr]::Zero, [IntPtr]::Zero
+                    )
+                }
+                elseif ($modal.Tick -in 2, 4) {
+                    if ($null -ne $window.FindName('WorkbenchRoot').Clip) {
+                        $modal.RefreshCount++
+                    }
+                }
+                else {
+                    $timer.Stop()
+                    $window.Close()
+                }
+            }.GetNewClosure())
+            try {
+                $window.ShowActivated = $false
+                $window.ShowInTaskbar = $false
+                $timer.Start()
+                $null = $window.ShowDialog()
+                $state.Window | Should -Be $window
+                $modal.RefreshCount | Should -Be 2 -Because 'each queued update must execute with the caption helper state'
+                $captionErrors = @($Error | Where-Object {
+                    $_ -notin $errorsBefore -and $_.InvocationInfo.ScriptName -like '*Initialize-EwWorkbenchCaptionButtonCutout.ps1'
+                })
+                $captionErrors | Should -BeNullOrEmpty
+            }
+            finally {
+                $timer.Stop()
+                $window.Close()
+            }
+        }
+    }
+
+    It 'anchors the activity log at the bottom of the workbench' {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $window.ShowActivated = $true
+                $window.ShowInTaskbar = $false
+                $window.WindowState = [System.Windows.WindowState]::Maximized
+                $window.Show()
+                $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                $expander = $window.FindName('ActivityLog').Parent.Parent
+                $expander.IsExpanded = $true
+                $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+
+                [System.Windows.Controls.Grid]::GetRow($expander) | Should -Be 2
+                $root = $window.FindName('WorkbenchRoot')
+                $rootBottom = $root.PointToScreen([System.Windows.Point]::new(0, $root.ActualHeight)).Y
+                $expanderBottom = $expander.PointToScreen(
+                    [System.Windows.Point]::new(0, $expander.ActualHeight)
+                ).Y
+                $scale = [System.Windows.PresentationSource]::FromVisual($window).CompositionTarget.TransformToDevice.M22
+                [Math]::Abs(($rootBottom - $expanderBottom) - ($expander.Margin.Right * $scale)) |
+                    Should -BeLessOrEqual 1 -Because 'the bottom spacing matches the horizontal margin'
+            }
+            finally {
+                $window.Close()
+            }
+        }
+    }
+
+    It 'preserves native caption hit targets and their drawing area in normal and maximized states' -Skip:$isGitHubRunner {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $window.ShowActivated = $true
+                $window.ShowInTaskbar = $false
+                $window.ThemeMode = [System.Windows.ThemeMode]::Light
+                $window.Show()
+                $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                $handle = [System.Windows.Interop.WindowInteropHelper]::new($window).Handle
+                $root = $window.FindName('WorkbenchRoot')
+                foreach ($windowState in [System.Windows.WindowState]::Normal, [System.Windows.WindowState]::Maximized) {
+                    $window.WindowState = $windowState
+                    $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    [EvergreenUI.WorkbenchCaptionTestNative]::DwmFlush() | Should -Be 0
+
+                    $bounds = [EvergreenUI.WorkbenchCaptionTestNative]::GetCaptionButtonBounds($handle)
+                    $frame = [EvergreenUI.WorkbenchCaptionTestNative]::GetFrameBounds($handle)
+                    $source = [System.Windows.Interop.HwndSource]::FromHwnd($handle)
+                    $transform = $source.CompositionTarget.TransformFromDevice
+                    $topLeft = $transform.Transform(
+                        [System.Windows.Point]::new($bounds[0], $bounds[1])
+                    )
+                    $bottomRight = $transform.Transform(
+                        [System.Windows.Point]::new($bounds[2], $bounds[3])
+                    )
+                    $captionCenter = [System.Windows.Point]::new(
+                        ($topLeft.X + $bottomRight.X) / 2,
+                        ($topLeft.Y + $bottomRight.Y) / 2
+                    )
+                    $root.Clip | Should -BeOfType ([System.Windows.Media.CombinedGeometry])
+                    $root.Clip.FillContains($captionCenter) | Should -BeFalse
+                    $root.Clip.FillContains([System.Windows.Point]::new(50, 50)) | Should -BeTrue
+                    $root.Clip.FillContains(
+                        [System.Windows.Point]::new($root.ActualWidth - 1, $root.ActualHeight / 2)
+                    ) | Should -BeTrue -Because "the clip must reach the right edge in the $windowState state"
+                    $root.Clip.FillContains(
+                        [System.Windows.Point]::new($root.ActualWidth / 2, $root.ActualHeight - 1)
+                    ) | Should -BeTrue -Because "the clip must reach the bottom edge in the $windowState state"
+
+                    $buttonWidth = $bounds[2] - $bounds[0]
+                    $expectedHitTests = @(8, 9, 20)
+                    for ($index = 0; $index -lt 3; $index++) {
+                        $buttonLeft = [int]($bounds[0] + $buttonWidth * $index / 3)
+                        $buttonRight = [int]($bounds[0] + $buttonWidth * ($index + 1) / 3)
+                        $centerX = [int]($frame[0] + ($buttonLeft + $buttonRight) / 2)
+                        $centerY = [int]($frame[1] + ($bounds[1] + $bounds[3]) / 2)
+                        $buttonName = @('Minimize', 'Maximize', 'Close')[$index]
+                        $packedCoordinates = ([long][int]$centerX -band 0xffff) -bor (
+                            ([long][int]$centerY -band 0xffff) -shl 16
+                        )
+                        $hitTest = [EvergreenUI.WorkbenchCaptionTestNative]::SendMessage(
+                            $handle, 0x84, [IntPtr]::Zero, [IntPtr]::new($packedCoordinates)
+                        ).ToInt64()
+                        $hitTest | Should -Be $expectedHitTests[$index] -Because (
+                            "the $buttonName native caption action must remain available in the $windowState state"
+                        )
+                    }
+                }
+            }
+            finally {
+                $window.Close()
+            }
+        }
+    }
+
+    It 'renders the Mica body below the custom title bar on startup' -Skip:$isGitHubRunner {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $window.ShowActivated = $true
+                $window.ShowInTaskbar = $false
+                $window.WindowState = [System.Windows.WindowState]::Maximized
+                $window.Show()
+                $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                if (-not (Test-EwWorkbenchMicaAvailable -Window $window)) {
+                    Set-ItResult -Skipped -Because 'WPF Mica is unavailable under the current Windows policies.'
+                }
+
+                [EvergreenUI.WorkbenchCaptionTestNative]::DwmFlush() | Should -Be 0
+                $handle = [System.Windows.Interop.WindowInteropHelper]::new($window).Handle
+                $frame = [EvergreenUI.WorkbenchCaptionTestNative]::GetFrameBounds($handle)
+                $pixel = [EvergreenUI.WorkbenchCaptionTestNative]::GetScreenPixel($frame[0] + 100, $frame[1] + 120)
+                ($pixel -join ',') | Should -Not -BeExactly '0,0,0' -Because 'the Mica body must not render as black'
+            }
+            finally {
+                $window.Close()
+            }
+        }
+    }
+
     It 'animates library updates until measurable job progress arrives' {
         InModuleScope EvergreenUI {
             $window = Get-EwWorkbenchWindow
@@ -339,6 +530,7 @@ Describe 'Evergreen Workbench WPF shell' {
                 $window.Icon.UriSource.LocalPath | Should -Be $expectedPath
                 $window.Icon.PixelWidth | Should -BeGreaterThan 0
                 $window.Icon.PixelHeight | Should -BeGreaterThan 0
+                $window.FindName('WorkbenchTitleBar').Child | Should -Be $window.FindName('WorkbenchWindowTitle')
                 $window.WindowStartupLocation = 'Manual'
                 $window.Left = -10000
                 $window.Top = -10000
@@ -346,6 +538,9 @@ Describe 'Evergreen Workbench WPF shell' {
                 $handle = [System.Windows.Interop.WindowInteropHelper]::new($window).Handle
                 [EvergreenUI.WorkbenchCaptionTestNative]::SendMessage(
                     $handle, 0x007F, [IntPtr]::Zero, [IntPtr]::Zero
+                ) | Should -Not -Be ([IntPtr]::Zero)
+                [EvergreenUI.WorkbenchCaptionTestNative]::SendMessage(
+                    $handle, 0x007F, [IntPtr]::new(1), [IntPtr]::Zero
                 ) | Should -Not -Be ([IntPtr]::Zero)
             }
             finally {
@@ -2534,6 +2729,11 @@ Describe 'Evergreen Workbench WPF shell' {
                 $window.Width = 960
                 $window.Show()
                 $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                $brand = $window.FindName('NavigationBrand')
+                $brand | Should -Not -BeNullOrEmpty
+                $brand.IsVisible | Should -BeFalse
+                $brandLogo = $window.FindName('NavigationBrandLogo')
+                $brandLogo.IsVisible | Should -BeFalse
                 $window.FindName('NavigationColumn').ActualWidth | Should -Be 64
                 foreach ($name in @('NavApps', 'NavLibrary', 'NavPackages', 'NavIntune', 'NavNerdio', 'NavSettings', 'NavAbout')) {
                     $button = $window.FindName($name)
@@ -2551,6 +2751,20 @@ Describe 'Evergreen Workbench WPF shell' {
 
                 $window.Width = 1700
                 $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                $brand.IsVisible | Should -BeTrue
+                $brandLogo.IsVisible | Should -BeTrue
+                $brandLogo.Source | Should -Be $window.Icon
+                $brandText = $window.FindName('NavigationBrandText')
+                ($brandText.Children.Text -join ' ') | Should -Be 'Evergreen Workbench'
+                $logoRight = $brandLogo.PointToScreen([System.Windows.Point]::new($brandLogo.ActualWidth, 0)).X
+                $headingLeft = $brandText.PointToScreen([System.Windows.Point]::new(0, 0)).X
+                $logoRight | Should -BeLessThan $headingLeft
+                $headingRight = $brandText.PointToScreen([System.Windows.Point]::new($brandText.ActualWidth, 0)).X
+                $pane = $window.FindName('NavigationPane')
+                $headingRight | Should -BeLessOrEqual $pane.PointToScreen([System.Windows.Point]::new($pane.ActualWidth, 0)).X
+                $brandBottom = $brand.PointToScreen([System.Windows.Point]::new(0, $brand.ActualHeight)).Y
+                $appsTop = $window.FindName('NavApps').PointToScreen([System.Windows.Point]::new(0, 0)).Y
+                $brandBottom | Should -BeLessOrEqual $appsTop
                 $window.FindName('NavigationColumn').ActualWidth | Should -Be 200
                 foreach ($name in @('NavApps', 'NavLibrary', 'NavPackages', 'NavIntune', 'NavNerdio', 'NavSettings', 'NavAbout')) {
                     $button = $window.FindName($name)
@@ -2722,7 +2936,7 @@ Describe 'Evergreen Workbench WPF shell' {
         }
     }
 
-    It 'retains native chrome with a themed solid caption and Mica body across theme changes' {
+    It 'extends Mica through the title bar while retaining native chrome across theme changes' {
         InModuleScope EvergreenUI {
             $window = Get-EwWorkbenchWindow
             $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
@@ -2743,9 +2957,14 @@ Describe 'Evergreen Workbench WPF shell' {
                 foreach ($mode in 'Light', 'Dark', 'Light', 'System') {
                     $state.ThemeCombo.SelectedItem = $mode
                     $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
-                    $window.FindName('WorkbenchTitleBar') | Should -BeNullOrEmpty
+                    $titleBar = $window.FindName('WorkbenchTitleBar')
+                    $titleBar | Should -Not -BeNullOrEmpty
+                    $titleBar.Background.Color.A | Should -Be 0
                     $window.WindowStyle | Should -Be ([System.Windows.WindowStyle]::SingleBorderWindow)
-                    [System.Windows.Shell.WindowChrome]::GetWindowChrome($window) | Should -BeNullOrEmpty
+                    $chrome = [System.Windows.Shell.WindowChrome]::GetWindowChrome($window)
+                    $chrome | Should -Not -BeNullOrEmpty
+                    $chrome.CaptionHeight | Should -Be 40
+                    $chrome.GlassFrameThickness | Should -Be ([System.Windows.Thickness]::new(-1))
                     $window.AllowsTransparency | Should -BeFalse
                     $window.Background.Color.A | Should -Be 0
                     $handle = [System.Windows.Interop.WindowInteropHelper]::new($window).Handle
@@ -2759,17 +2978,79 @@ Describe 'Evergreen Workbench WPF shell' {
                     [EvergreenUI.WorkbenchChromeInterop]::DwmGetWindowAttribute($handle, 1, [ref]$renderingEnabled, 4) |
                         Should -Be 0
                     $renderingEnabled | Should -Be 1
-                    foreach ($captionAttribute in 35, 36) {
-                        $brush = if ($captionAttribute -eq 35) {
-                            $window.TryFindResource('ApplicationBackgroundBrush')
-                        }
-                        else { $window.Foreground }
-                        $color = $brush.Color
-                        $expected = [int]$color.R -bor ([int]$color.G -shl 8) -bor ([int]$color.B -shl 16)
-                        Should -Invoke Invoke-EwWorkbenchDwmAttribute -ParameterFilter {
-                            $Attribute -eq $captionAttribute -and $Value -eq $expected
-                        }
+                    Should -Invoke Invoke-EwWorkbenchDwmAttribute -ParameterFilter {
+                        $Attribute -eq 35 -and $Value -eq -2
                     }
+                    $color = $window.Foreground.Color
+                    $textColor = [int]$color.R -bor ([int]$color.G -shl 8) -bor ([int]$color.B -shl 16)
+                    Should -Invoke Invoke-EwWorkbenchDwmAttribute -ParameterFilter {
+                        $Attribute -eq 36 -and $Value -eq $textColor
+                    }
+                }
+            }
+            finally {
+                $window.Close()
+            }
+        }
+    }
+
+    It 'renders a continuous Mica title bar in <Mode> mode when <WindowState>' -ForEach @(
+        @{ Mode = 'Light'; WindowState = 'Normal' }
+        @{ Mode = 'Light'; WindowState = 'Maximized' }
+        @{ Mode = 'Dark'; WindowState = 'Normal' }
+        @{ Mode = 'Dark'; WindowState = 'Maximized' }
+    ) -Skip:$isGitHubRunner {
+        InModuleScope EvergreenUI -Parameters @{ Mode = $Mode; WindowState = $WindowState } {
+            Add-Type -AssemblyName System.Drawing.Common -ErrorAction Stop
+            $window = Get-EwWorkbenchWindow
+            try {
+                $window.ShowInTaskbar = $false
+                $window.ThemeMode = [System.Windows.ThemeMode]::$Mode
+                $window.WindowState = [System.Windows.WindowState]::$WindowState
+                $window.Show()
+                $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                if (-not (Test-EwWorkbenchMicaAvailable -Window $window)) {
+                    Set-ItResult -Skipped -Because 'WPF Mica is unavailable under the current Windows policies.'
+                }
+                if (-not $window.Activate()) {
+                    Set-ItResult -Skipped -Because 'The interactive desktop did not activate the test window.'
+                }
+                $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                [EvergreenUI.WorkbenchCaptionTestNative]::DwmFlush() | Should -Be 0
+
+                $titleBar = $window.FindName('WorkbenchTitleBar')
+                $upper = $titleBar.PointToScreen([System.Windows.Point]::new(300, 10))
+                $lower = $titleBar.PointToScreen([System.Windows.Point]::new(300, 34))
+                $sampleOffset = [int]($lower.Y - $upper.Y)
+                $bitmap = [System.Drawing.Bitmap]::new(5, $sampleOffset + 5)
+                $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+                try {
+                    $deadline = [DateTime]::UtcNow.AddSeconds(3)
+                    do {
+                        $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                        [EvergreenUI.WorkbenchCaptionTestNative]::DwmFlush() | Should -Be 0
+                        $graphics.CopyFromScreen([int]$upper.X, [int]$upper.Y, 0, 0, $bitmap.Size)
+                        $difference = 0
+                        foreach ($x in 0..4) {
+                            foreach ($y in 0..4) {
+                                $top = $bitmap.GetPixel($x, $y)
+                                $bottom = $bitmap.GetPixel($x, $y + $sampleOffset)
+                                $difference += [Math]::Abs([int]$top.R - $bottom.R)
+                                $difference += [Math]::Abs([int]$top.G - $bottom.G)
+                                $difference += [Math]::Abs([int]$top.B - $bottom.B)
+                            }
+                        }
+                        if ($difference / 75 -lt 16 -and $top.R + $top.G + $top.B -gt 0) { break }
+                        Start-Sleep -Milliseconds 50
+                    } while ([DateTime]::UtcNow -lt $deadline)
+                    ($difference / 75) | Should -BeLessThan 16 -Because (
+                        'the native caption fill must not cover the WPF Mica backdrop with an accent or solid color'
+                    )
+                    $top.R + $top.G + $top.B | Should -BeGreaterThan 0 -Because 'the backdrop must not render as black'
+                }
+                finally {
+                    $graphics.Dispose()
+                    $bitmap.Dispose()
                 }
             }
             finally {
@@ -2793,9 +3074,9 @@ Describe 'Evergreen Workbench WPF shell' {
                     [EvergreenUI.WorkbenchChromeInterop]::DwmSetWindowAttribute($Handle, $Attribute, [ref]$nativeValue, 4)
                 }
                 Set-EwWorkbenchTitleBar -Window $window
-                $window.FindName('WorkbenchTitleBar') | Should -BeNullOrEmpty
+                $window.FindName('WorkbenchTitleBar') | Should -Not -BeNullOrEmpty
                 $window.WindowStyle | Should -Be ([System.Windows.WindowStyle]::SingleBorderWindow)
-                [System.Windows.Shell.WindowChrome]::GetWindowChrome($window) | Should -BeNullOrEmpty
+                [System.Windows.Shell.WindowChrome]::GetWindowChrome($window) | Should -Not -BeNullOrEmpty
                 $handle = [System.Windows.Interop.WindowInteropHelper]::new($window).Handle
                 $renderingEnabled = 0
                 [EvergreenUI.WorkbenchChromeInterop]::DwmGetWindowAttribute($handle, 1, [ref]$renderingEnabled, 4) |
@@ -2805,6 +3086,8 @@ Describe 'Evergreen Workbench WPF shell' {
                     $window.ThemeMode = [System.Windows.ThemeMode]::$mode
                     Set-EwWorkbenchTitleBar -Window $window
                     $window.Background.Color | Should -Be $window.TryFindResource('ApplicationBackgroundBrush').Color
+                    $window.FindName('WorkbenchTitleBar').Background.Color |
+                        Should -Be $window.TryFindResource('ApplicationBackgroundBrush').Color
                     $color = $window.Background.Color
                     $captionColor = [int]$color.R -bor ([int]$color.G -shl 8) -bor ([int]$color.B -shl 16)
                     $color = $window.Foreground.Color
@@ -2821,6 +3104,47 @@ Describe 'Evergreen Workbench WPF shell' {
                 Set-EwWorkbenchTitleBar -Window $window
                 $window.WindowStyle | Should -Be ([System.Windows.WindowStyle]::SingleBorderWindow)
                 $window.Background.Color.A | Should -Be 0
+                $window.FindName('WorkbenchTitleBar').Background.Color.A | Should -Be 0
+            }
+            finally {
+                $window.Close()
+            }
+        }
+    }
+
+    It 'uses a solid themed caption when Windows rejects Mica caption fill suppression and can recover' {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $window.Show()
+                $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                if (-not (Test-EwWorkbenchMicaAvailable -Window $window)) {
+                    Set-ItResult -Skipped -Because 'WPF Mica is unavailable under the current Windows policies.'
+                }
+                $script:rejectCaptionSuppression = $true
+                Mock Invoke-EwWorkbenchDwmAttribute {
+                    $nativeValue = $Value
+                    $result = [EvergreenUI.WorkbenchChromeInterop]::DwmSetWindowAttribute($Handle, $Attribute, [ref]$nativeValue, 4)
+                    $result | Should -Be 0
+                    return $result
+                }
+                Mock Invoke-EwWorkbenchDwmAttribute { -1 } -ParameterFilter {
+                    $Attribute -eq 35 -and $Value -eq -2 -and $script:rejectCaptionSuppression
+                }
+
+                Set-EwWorkbenchTitleBar -Window $window
+
+                $titleBar = $window.FindName('WorkbenchTitleBar')
+                $titleBar.Background.Color | Should -Be $window.TryFindResource('ApplicationBackgroundBrush').Color
+                $window.Background.Color.A | Should -Be 0
+                $color = $titleBar.Background.Color
+                $expectedColor = [int]$color.R -bor ([int]$color.G -shl 8) -bor ([int]$color.B -shl 16)
+                Should -Invoke Invoke-EwWorkbenchDwmAttribute -Exactly 1 -ParameterFilter {
+                    $Attribute -eq 35 -and $Value -eq $expectedColor
+                }
+                $script:rejectCaptionSuppression = $false
+                Set-EwWorkbenchTitleBar -Window $window
+                $titleBar.Background.Color.A | Should -Be 0
             }
             finally {
                 $window.Close()
@@ -2847,6 +3171,8 @@ Describe 'Evergreen Workbench WPF shell' {
                 Should -Invoke Invoke-EwWorkbenchDwmAttribute -ParameterFilter {
                     $Attribute -eq 35 -and $Value -eq 0x00FFF8F0
                 }
+                $window.FindName('WorkbenchTitleBar').Background.Color |
+                    Should -Be ([System.Windows.Media.Brushes]::AliceBlue.Color)
             }
             finally {
                 $window.Close()
@@ -2876,16 +3202,19 @@ Describe 'Evergreen Workbench WPF shell' {
 
                 Set-EwWorkbenchTitleBar -Window $window
 
-                $window.FindName('WorkbenchTitleBar') | Should -BeNullOrEmpty
+                $window.FindName('WorkbenchTitleBar') | Should -Not -BeNullOrEmpty
                 $window.WindowStyle | Should -Be ([System.Windows.WindowStyle]::SingleBorderWindow)
-                [System.Windows.Shell.WindowChrome]::GetWindowChrome($window) | Should -BeNullOrEmpty
+                [System.Windows.Shell.WindowChrome]::GetWindowChrome($window) | Should -Not -BeNullOrEmpty
                 $window.Background.Color.A | Should -Be 0
+                $window.FindName('WorkbenchTitleBar').Background.Color.A |
+                    Should -Be $(if ($FailureAttribute -eq 35) { 255 } else { 0 })
                 $handle = [System.Windows.Interop.WindowInteropHelper]::new($window).Handle
                 $renderingEnabled = 0
                 [EvergreenUI.WorkbenchChromeInterop]::DwmGetWindowAttribute($handle, 1, [ref]$renderingEnabled, 4) |
                     Should -Be 0
                 $renderingEnabled | Should -Be 1
-                Should -Invoke Invoke-EwWorkbenchDwmAttribute -Exactly 1 -ParameterFilter {
+                $expectedAttempts = if ($FailureAttribute -eq 35) { 2 } else { 1 }
+                Should -Invoke Invoke-EwWorkbenchDwmAttribute -Exactly $expectedAttempts -ParameterFilter {
                     $Attribute -eq $FailureAttribute
                 }
                 Should -Invoke Invoke-EwWorkbenchDwmAttribute -Exactly 0 -ParameterFilter {
@@ -2904,6 +3233,7 @@ Describe 'Evergreen Workbench WPF shell' {
             try {
                 $window.Show()
                 $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                Mock Test-EwWorkbenchMicaAvailable { $false }
                 Mock Invoke-EwWorkbenchDwmAttribute {
                     $nativeValue = $Value
                     [EvergreenUI.WorkbenchChromeInterop]::DwmSetWindowAttribute($Handle, $Attribute, [ref]$nativeValue, 4)
@@ -2948,9 +3278,11 @@ Describe 'Evergreen Workbench WPF shell' {
 
                 Set-EwWorkbenchTitleBar -Window $window -HighContrast $true
 
-                $window.FindName('WorkbenchTitleBar') | Should -BeNullOrEmpty
+                $window.FindName('WorkbenchTitleBar') | Should -Not -BeNullOrEmpty
                 $window.WindowStyle | Should -Be ([System.Windows.WindowStyle]::SingleBorderWindow)
                 $window.Background.Color | Should -Be $window.TryFindResource('ApplicationBackgroundBrush').Color
+                $window.FindName('WorkbenchTitleBar').Background.Color |
+                    Should -Be $window.TryFindResource('ApplicationBackgroundBrush').Color
                 Should -Invoke Invoke-EwWorkbenchDwmAttribute -Exactly 1 -ParameterFilter {
                     $Attribute -eq 35 -and $Value -eq -1
                 }
@@ -2977,7 +3309,8 @@ Import-Module -Name '$modulePath' -Force
         `$window.Show()
         `$window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
         if (`$window.WindowStyle -ne 'SingleBorderWindow' -or
-            `$window.Background.Color -ne `$window.TryFindResource('ApplicationBackgroundBrush').Color) {
+            `$window.Background.Color -ne `$window.TryFindResource('ApplicationBackgroundBrush').Color -or
+            `$window.FindName('WorkbenchTitleBar').Background.Color -ne `$window.TryFindResource('ApplicationBackgroundBrush').Color) {
             throw 'The disabled-backdrop policy did not retain the native opaque window.'
         }
     }
@@ -3010,8 +3343,10 @@ Import-Module -Name '$modulePath' -Force
                     ).ToInt64()
                 }.GetNewClosure()
                 $frame = [EvergreenUI.WorkbenchCaptionTestNative]::GetFrameBounds($handle)
-                $contentTop = $window.FindName('WorkbenchRoot').PointToScreen([System.Windows.Point]::new(0, 0)).Y
-                & $getHit -X ($frame[0] + 200) -Y (($frame[1] + $contentTop) / 2) | Should -Be 2
+                $titleBarPoint = $window.FindName('WorkbenchTitleBar').PointToScreen(
+                    [System.Windows.Point]::new(200, 20)
+                )
+                & $getHit -X $titleBarPoint.X -Y $titleBarPoint.Y | Should -Be 2
                 & $getHit -X ($frame[0] + 200) -Y ($frame[1] + 1) | Should -Be 12
             }
             finally {
@@ -4208,8 +4543,9 @@ Import-Module -Name '$modulePath' -Force -ErrorAction Stop
         `$window.Show()
         `$window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
         if (`$window.WindowStyle -ne 'SingleBorderWindow' -or
-            `$null -ne [System.Windows.Shell.WindowChrome]::GetWindowChrome(`$window)) {
-            throw 'The reloaded window did not retain standard chrome.'
+            `$null -eq [System.Windows.Shell.WindowChrome]::GetWindowChrome(`$window) -or
+            `$null -eq `$window.FindName('WorkbenchTitleBar')) {
+            throw 'The reloaded window did not retain the custom title bar and native window chrome.'
         }
         `$handle = [System.Windows.Interop.WindowInteropHelper]::new(`$window).Handle
         `$rendering = 0
@@ -4268,9 +4604,10 @@ Import-Module -Name '$modulePath' -Force -ErrorAction Stop
                 foreach ($edge in 0..3) {
                     [Math]::Abs($frame[$edge] - $workArea[$edge]) | Should -BeLessOrEqual 1
                 }
-                $window.MinHeight | Should -Be $minimumHeight
+                $window.MinHeight | Should -BeLessThan $minimumHeight
                 [System.Windows.SystemCommands]::RestoreWindow($window)
                 $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                $window.MinHeight | Should -Be $minimumHeight
                 $window.ActualHeight | Should -BeGreaterOrEqual $minimumHeight
             }
             finally {
@@ -4384,7 +4721,13 @@ Import-Module -Name '$modulePath' -Force -ErrorAction Stop
                         "the content must fill the available work area (content: $($contentBounds -join ', '); work area: $($workArea -join ', '))"
                     )
                 }
-                $topLeft.Y | Should -BeGreaterThan $workArea[1] -Because 'the native caption occupies the top of the work area'
+                $titleBar = $window.FindName('WorkbenchTitleBar')
+                $titleBarTop = $titleBar.PointToScreen([System.Windows.Point]::new(0, 0)).Y
+                $navigationTop = $window.FindName('NavigationPane').PointToScreen(
+                    [System.Windows.Point]::new(0, 0)
+                ).Y
+                [Math]::Abs($titleBarTop - $workArea[1]) | Should -BeLessOrEqual 1
+                $navigationTop | Should -BeGreaterThan $titleBarTop -Because 'the navigation and page content begin below the custom title bar'
                 [System.Windows.SystemCommands]::RestoreWindow($window)
                 $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
                 $window.WindowState | Should -Be ([System.Windows.WindowState]::Normal)
