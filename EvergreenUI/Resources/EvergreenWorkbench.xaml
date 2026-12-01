@@ -392,8 +392,6 @@
                 Grid.Row="0"
                 Grid.ColumnSpan="2"
                 Padding="16,0"
-                BorderThickness="0,0,0,1"
-                BorderBrush="{DynamicResource SubtleFillColorSecondaryBrush}"
                 Background="{DynamicResource ApplicationBackgroundBrush}">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <Image Width="16"
@@ -415,9 +413,7 @@
                 Grid.Column="0"
                 Grid.Row="1"
                 Grid.RowSpan="2"
-                Padding="16"
-                BorderThickness="0,0,1,0"
-                BorderBrush="{DynamicResource SubtleFillColorSecondaryBrush}">
+                Padding="16">
             <DockPanel>
                 <Grid x:Name="NavigationItems">
                     <Grid.RowDefinitions>
