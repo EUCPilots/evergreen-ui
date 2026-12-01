@@ -783,20 +783,13 @@
                             </DataGrid>
                         </Grid>
                         <Grid Grid.Row="1" Grid.ColumnSpan="3" Margin="0,8,0,0">
-                            <WrapPanel HorizontalAlignment="Right">
-                                <StackPanel Orientation="Horizontal" Margin="0,2">
-                                    <Button x:Name="ClearCompletedQueueButton"
-                                            Content="Clear completed"
-                                            Height="Auto"
-                                            MinHeight="32"
-                                            Padding="12,4"
-                                            VerticalAlignment="Center"
-                                            IsEnabled="False"
-                                            AutomationProperties.HelpText="Remove downloaded and failed items from the queue" />
-                                    <Border x:Name="QueueActionsSeparator"
-                                            Width="1"
-                                            Margin="8,4"
-                                            Background="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <WrapPanel Grid.Row="0"
+                                       HorizontalAlignment="Right"
+                                       Margin="0,2,0,10">
                                     <Button x:Name="ChangeDownloadPathButton"
                                             Content="Change destination"
                                             Height="Auto"
@@ -805,38 +798,69 @@
                                             VerticalAlignment="Center"
                                             ToolTip="Change download destination"
                                             AutomationProperties.Name="Change destination" />
-                                    <Button x:Name="DownloadTrayActionButton"
-                                            Content="Download"
+                                    <Button x:Name="DownloadNowButton"
+                                            Content="Download now"
                                             Height="Auto"
                                             MinHeight="32"
                                             Padding="12,4"
                                             Margin="8,0,0,0"
                                             VerticalAlignment="Center"
                                             IsEnabled="False" />
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal" Margin="0,2">
-                                    <Border x:Name="ArtifactActionsSeparator"
-                                            Width="1"
-                                            Margin="8,4"
-                                            Background="{DynamicResource SubtleFillColorSecondaryBrush}" />
                                     <Button x:Name="QueueDownloadButton"
                                             Content="Add to queue"
                                             Style="{DynamicResource AccentButtonStyle}"
                                             Height="Auto"
                                             MinHeight="32"
                                             Padding="12,4"
+                                            Margin="8,0,0,0"
                                             FontWeight="SemiBold"
                                             VerticalAlignment="Center"
                                             IsEnabled="False" />
-                                    <Button x:Name="DownloadNowButton"
-                                            Content="Download now"
+                            </WrapPanel>
+                            <WrapPanel x:Name="DownloadTrayQueueActionsRow"
+                                       Grid.Row="1"
+                                       HorizontalAlignment="Right"
+                                       Margin="0"
+                                       Visibility="Collapsed">
+                                    <TextBlock x:Name="DownloadDestinationText"
+                                               VerticalAlignment="Center"
+                                               Margin="0,0,12,0"
+                                               TextTrimming="CharacterEllipsis"
+                                               ToolTip="Saved download folder" />
+                                    <Button x:Name="ClearQueueButton"
+                                            Content="Clear queue"
                                             Height="Auto"
                                             MinHeight="32"
-                                            Margin="8,0,0,0"
                                             Padding="12,4"
                                             VerticalAlignment="Center"
+                                            IsEnabled="False"
+                                            AutomationProperties.HelpText="Remove all items from the download queue" />
+                                    <Button x:Name="ClearCompletedQueueButton"
+                                            Content="Clear completed"
+                                            Height="Auto"
+                                            MinHeight="32"
+                                            Margin="12,0,0,0"
+                                            Padding="12,4"
+                                            VerticalAlignment="Center"
+                                            IsEnabled="False"
+                                            AutomationProperties.HelpText="Remove downloaded and failed items from the queue" />
+                                    <Button x:Name="DownloadTrayActionButton"
+                                            Content="Download"
+                                            Height="Auto"
+                                            MinHeight="32"
+                                            Padding="12,4"
+                                            Margin="12,0,0,0"
+                                            VerticalAlignment="Center"
                                             IsEnabled="False" />
-                                </StackPanel>
+                                    <ToggleButton x:Name="DownloadTrayToggleButton"
+                                                  Content="Show queue"
+                                                  Height="Auto"
+                                                  MinHeight="32"
+                                                  Margin="12,0,0,0"
+                                                  Padding="8,4"
+                                                  VerticalAlignment="Center"
+                                                  IsEnabled="False"
+                                                  AutomationProperties.Name="Show or hide the download queue" />
                             </WrapPanel>
                         </Grid>
                     </Grid>
@@ -859,32 +883,10 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
-                        <Grid Grid.Row="0" Margin="0,0,0,16">
+                        <Grid Grid.Row="0" Margin="0,0,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="DownloadDestinationText"
-                                       HorizontalAlignment="Right"
-                                       VerticalAlignment="Center"
-                                       Margin="0,0,12,0"
-                                       TextTrimming="CharacterEllipsis"
-                                       ToolTip="Saved download folder" />
-                            <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                <Button x:Name="ClearQueueButton"
-                                        Content="Clear queue"
-                                        MinHeight="32"
-                                        Padding="12,4"
-                                        Margin="0,0,8,0"
-                                        VerticalAlignment="Center"
-                                        IsEnabled="False"
-                                        AutomationProperties.HelpText="Remove all items from the download queue" />
-                                <ToggleButton x:Name="DownloadTrayToggleButton"
-                                              Content="Show queue"
-                                              MinHeight="32"
-                                              Padding="8,4"
-                                              AutomationProperties.Name="Show or hide the download queue" />
-                            </StackPanel>
                         </Grid>
                         <Grid x:Name="DownloadTrayContent"
                               Grid.Row="1"

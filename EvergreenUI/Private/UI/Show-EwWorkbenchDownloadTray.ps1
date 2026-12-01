@@ -75,6 +75,13 @@ function Show-EwWorkbenchDownloadTray {
     $State.DownloadTrayActionButton.Content = if ($activeDownload) { 'Stop' } else { 'Download' }
     $State.DownloadTrayActionButton.IsEnabled = $activeDownload -or
         ($null -eq $State.ActiveJobId -and $pending -gt 0)
+    $State.DownloadTrayToggleButton.IsEnabled = $State.Queue.Count -gt 0
+    $State.DownloadTrayQueueActionsRow.Visibility = if ($State.Queue.Count -gt 0) {
+        [System.Windows.Visibility]::Visible
+    }
+    else {
+        [System.Windows.Visibility]::Collapsed
+    }
     $State.ClearCompletedQueueButton.IsEnabled = $finished -gt 0
     $State.ClearQueueButton.IsEnabled = $State.Queue.Count -gt 0 -and $downloading -eq 0 -and
         $null -eq $State.ActiveJobId

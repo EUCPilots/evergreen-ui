@@ -76,6 +76,7 @@ function Get-EwWorkbenchState {
             ClearQueueButton = $Window.FindName('ClearQueueButton')
             DownloadQueueListView = $Window.FindName('DownloadQueueListView')
             DownloadTrayToggleButton = $Window.FindName('DownloadTrayToggleButton')
+            DownloadTrayQueueActionsRow = $Window.FindName('DownloadTrayQueueActionsRow')
             DownloadTrayContent = $Window.FindName('DownloadTrayContent')
             DownloadTrayGridSplitter = $Window.FindName('DownloadTrayGridSplitter')
             DownloadTrayPanel = $Window.FindName('DownloadTrayPanel')

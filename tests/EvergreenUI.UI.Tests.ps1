@@ -2117,11 +2117,13 @@ Describe 'Evergreen Workbench WPF shell' {
                 $window.Left = -10000
                 $window.Top = -10000
                 $buttons = @(
-                    $state.ClearCompletedQueueButton
                     $state.ChangeDownloadPathButton
-                    $state.DownloadTrayActionButton
-                    $state.QueueDownloadButton
                     $state.DownloadNowButton
+                    $state.QueueDownloadButton
+                    $state.ClearQueueButton
+                    $state.ClearCompletedQueueButton
+                    $state.DownloadTrayActionButton
+                    $state.DownloadTrayToggleButton
                 )
                 foreach ($button in $buttons) {
                     $button.FontSize = $FontSize
@@ -2136,27 +2138,11 @@ Describe 'Evergreen Workbench WPF shell' {
                 $state.ArtifactsGrid.SelectedItem = $artifact
                 $window.Show()
                 $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
-
-                $queueSeparator = $window.FindName('QueueActionsSeparator')
-                $artifactSeparator = $window.FindName('ArtifactActionsSeparator')
-                $queueSeparator | Should -BeOfType ([System.Windows.Controls.Border])
-                $artifactSeparator | Should -BeOfType ([System.Windows.Controls.Border])
-                $queueSeparator.Background | Should -Not -BeNullOrEmpty
-                $artifactSeparator.Background | Should -Not -BeNullOrEmpty
-                $elements = @(
-                    $buttons[0]
-                    $queueSeparator
-                    $buttons[1]
-                    $buttons[2]
-                    $artifactSeparator
-                    $buttons[3]
-                    $buttons[4]
-                )
-
                 foreach ($phase in 'Empty', 'Collapsed', 'Expanded', 'Downloading') {
                     switch ($phase) {
                         'Empty' {
                             $state.DownloadTrayPanel.Visibility.ToString() | Should -Be 'Collapsed'
+                            $state.DownloadTrayQueueActionsRow.Visibility.ToString() | Should -Be 'Collapsed'
                             $state.ClearCompletedQueueButton.IsEnabled | Should -BeFalse
                             $state.ClearQueueButton.IsEnabled | Should -BeFalse
                             $state.DownloadTrayActionButton.IsEnabled | Should -BeFalse
@@ -2175,6 +2161,8 @@ Describe 'Evergreen Workbench WPF shell' {
                                         SavedPath = ''
                                     })
                             }
+                            Invoke-EwWorkbenchBusyState -State $state -IsBusy $false
+                            $state.DownloadTrayQueueActionsRow.Visibility.ToString() | Should -Be 'Visible'
                             $state.DownloadTrayContent.Visibility.ToString() | Should -Be 'Collapsed'
                             $state.ClearCompletedQueueButton.IsEnabled | Should -BeTrue
                             $state.ClearQueueButton.IsEnabled | Should -BeTrue
@@ -2195,8 +2183,36 @@ Describe 'Evergreen Workbench WPF shell' {
                             $state.DownloadNowButton.IsEnabled | Should -BeFalse
                         }
                     }
+                    $elements = @(
+                        $buttons[0]
+                        $buttons[1]
+                        $buttons[2]
+                    )
+                    if ($phase -ne 'Empty') {
+                        $elements += @(
+                            $buttons[3]
+                            $buttons[4]
+                            $buttons[5]
+                            $buttons[6]
+                        )
+                    }
                     $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
                     $window.UpdateLayout()
+                    if ($phase -ne 'Empty') {
+                        $destinationPosition = $state.DownloadDestinationText.TranslatePoint(
+                            [System.Windows.Point]::new(0, 0),
+                            $state.AppsPanel
+                        )
+                        $clearQueuePosition = $state.ClearQueueButton.TranslatePoint(
+                            [System.Windows.Point]::new(0, 0),
+                            $state.AppsPanel
+                        )
+                        [Math]::Round(
+                            $destinationPosition.X + $state.DownloadDestinationText.ActualWidth -
+                            $clearQueuePosition.X,
+                            1
+                        ) | Should -BeLessOrEqual 0
+                    }
                     $previousRight = 0
                     $previousBottom = 0
                     $center = $null
@@ -2236,10 +2252,16 @@ Describe 'Evergreen Workbench WPF shell' {
                         }
                     }
                     if ($WindowWidth -eq 960 -and $FontSize -ge 24) {
-                        $rows | Should -BeGreaterThan 1 -Because 'large action labels must wrap rather than overflow'
+                        if ($phase -eq 'Empty') {
+                            $rows | Should -BeGreaterThan 0
+                        }
+                        else {
+                            $rows | Should -BeGreaterThan 1 -Because 'large action labels must wrap rather than overflow'
+                        }
                     }
                     if ($FontSize -eq 12) {
-                        $rows | Should -Be 1 -Because 'the normal-size actions fit on one row'
+                        $expectedRows = if ($phase -eq 'Empty') { 1 } else { 2 }
+                        $rows | Should -Be $expectedRows -Because 'the requested action groups use the applicable rows'
                     }
 
                     if ($phase -eq 'Collapsed') {
