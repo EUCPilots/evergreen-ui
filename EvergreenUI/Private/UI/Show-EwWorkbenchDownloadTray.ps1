@@ -33,8 +33,10 @@ function Show-EwWorkbenchDownloadTray {
     if ([string]::IsNullOrWhiteSpace($summary)) {
         $summary = 'empty'
     }
-    $verb = if ([bool]$State.DownloadTrayToggleButton.IsChecked) { 'Hide' } else { 'Show' }
-    $State.DownloadTrayToggleButton.Content = "$verb queue ($summary)"
+    $isTrayExpanded = [bool]$State.DownloadTrayToggleButton.IsChecked
+    $verb = if ($isTrayExpanded) { 'Hide' } else { 'Show' }
+    $State.DownloadTrayToggleIcon.Text = if ($isTrayExpanded) { [char]0xED1A } else { [char]0xE890 }
+    $State.DownloadTrayToggleLabel.Text = "$verb queue ($summary)"
     if ($State.Queue.Count -gt 0) {
         $State.DownloadTrayPanel.Visibility = [System.Windows.Visibility]::Visible
     }
@@ -72,7 +74,11 @@ function Show-EwWorkbenchDownloadTray {
     else {
         $State.AppsPanel.RowDefinitions[3].Height = [System.Windows.GridLength]::Auto
     }
-    $State.DownloadTrayActionButton.Content = if ($activeDownload) { 'Stop' } else { 'Download' }
+    $State.DownloadTrayActionLabel.Text = 'Download queue'
+    [System.Windows.Automation.AutomationProperties]::SetHelpText(
+        $State.DownloadTrayActionButton,
+        $(if ($activeDownload) { 'Stop the active download' } else { 'Download pending items in the queue' })
+    )
     $State.DownloadTrayActionButton.IsEnabled = $activeDownload -or
         ($null -eq $State.ActiveJobId -and $pending -gt 0)
     $State.DownloadTrayToggleButton.IsEnabled = $State.Queue.Count -gt 0

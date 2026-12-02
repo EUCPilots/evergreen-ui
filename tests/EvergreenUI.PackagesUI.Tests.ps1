@@ -55,7 +55,7 @@ Describe 'Packages tabs and local detection freshness' {
     It 'loads the configured Definitions folder on first entry and reloads only when requested' {
         InModuleScope EvergreenUI {
             $state = $script:packagesState
-            $state.LoadPackageDefinitionsButton.Content | Should -Be 'Reload definitions'
+            $state.LoadPackageDefinitionsButton.Content.Children[1].Text | Should -Be 'Reload definitions'
             Show-EwWorkbenchView -State $state -View 'Packages'
             Should -Invoke Invoke-EwWorkbenchJob -Exactly 1 -ParameterFilter {
                 $Kind -eq 'PackageDefinitions' -and $ArgumentList[0] -eq 'C:\Definitions'

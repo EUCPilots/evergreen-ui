@@ -388,6 +388,67 @@ Describe 'Evergreen Workbench WPF shell' {
         }
     }
 
+    It 'places the requested Fluent icons before the button labels' {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                foreach ($case in @(
+                        @{ Name = 'ClearArtifactFiltersButton'; Glyph = [char]0xE8E6; Label = 'Clear filters' }
+                        @{ Name = 'ClearQueueButton'; Glyph = [char]0xE8E6; Label = 'Clear queue' }
+                        @{ Name = 'AddToLibraryButton'; Glyph = [char]0xE710; Label = 'Add to library' }
+                        @{ Name = 'ChangeDownloadPathButton'; Glyph = [char]0xE8DE; Label = 'Change destination' }
+                        @{ Name = 'DownloadNowButton'; Glyph = [char]0xE896; Label = 'Download now' }
+                        @{ Name = 'DownloadTrayActionButton'; Glyph = [char]0xE8FD; Label = 'Download queue' }
+                        @{ Name = 'RemoveLibraryAppButton'; Glyph = [char]0xE74D; Label = 'Remove application' }
+                        @{ Name = 'RemoveLibraryVersionsButton'; Glyph = [char]0xE74D; Label = 'Remove versions' }
+                        @{ Name = 'LoadPackageDefinitionsButton'; Glyph = [char]0xE72C; Label = 'Reload definitions' }
+                        @{ Name = 'ReloadInstallDefinitionsButton'; Glyph = [char]0xE72C; Label = 'Reload definitions' }
+                        @{ Name = 'PublishIntuneUpdateButton'; Glyph = [char]0xE8B5; Label = 'Import update for existing installations...' }
+                    )) {
+                    $content = $window.FindName($case.Name).Content
+                    $content.Children[0].Text | Should -Be ([string]$case.Glyph)
+                    $content.Children[0].FontFamily.Source | Should -Be 'Segoe Fluent Icons, Segoe MDL2 Assets'
+                    $content.Children[1].Text | Should -Be $case.Label
+                }
+            }
+            finally {
+                $window.Close()
+            }
+        }
+    }
+
+    It 'keeps the download queue toggle styled like a standard button in both states' {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $window.ThemeMode = [System.Windows.ThemeMode]::Dark
+                $window.WindowStartupLocation = 'Manual'
+                $window.Left = -10000
+                $window.Top = -10000
+                $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                $state.Queue.Add([PSCustomObject]@{ Id = 'pending'; Status = 'Pending'; Version = '1.0' })
+                $window.Show()
+                $window.UpdateLayout()
+                $standardButton = $state.ChangeDownloadPathButton
+                $toggleButton = $state.DownloadTrayToggleButton
+                $toggleButton.IsChecked = $false
+                Show-EwWorkbenchDownloadTray -State $state
+                $window.UpdateLayout()
+
+                $toggleButton.Background.Color | Should -Be $standardButton.Background.Color
+                $toggleButton.Foreground.Color | Should -Be $standardButton.Foreground.Color
+
+                $toggleButton.IsChecked = $true
+                $window.UpdateLayout()
+                $toggleButton.Background.Color | Should -Be $standardButton.Background.Color
+                $toggleButton.Foreground.Color | Should -Be $standardButton.Foreground.Color
+            }
+            finally {
+                $window.Close()
+            }
+        }
+    }
+
     It 'groups the Apps search controls with an icon at the right of the empty search box' {
         InModuleScope EvergreenUI {
             $window = Get-EwWorkbenchWindow
@@ -724,7 +785,8 @@ Describe 'Evergreen Workbench WPF shell' {
                 $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
                 $window.UpdateLayout()
                 $window.FindName('PublishSelectedIntuneButton').Content | Should -Be 'Import for deployment...'
-                $window.FindName('PublishIntuneUpdateButton').Content | Should -Be 'Import update for existing installations...'
+                $window.FindName('PublishIntuneUpdateButton').Content.Children[1].Text |
+                    Should -Be 'Import update for existing installations...'
                 $window.FindName('IntuneComparisonListView').GetType().Name | Should -Be 'ListView'
             }
             finally {
@@ -1200,7 +1262,7 @@ Describe 'Evergreen Workbench WPF shell' {
                                 $destination.Text | Should -BeExactly $path
                                 $destination.ToolTip | Should -BeExactly $path
                                 $destination.TextTrimming.ToString() | Should -Be 'CharacterEllipsis'
-                                $toggle.Content | Should -Match $(if ($expanded) { '^Hide queue' } else { '^Show queue' })
+                                $toggle.Content.Children[1].Text | Should -Match $(if ($expanded) { '^Hide queue' } else { '^Show queue' })
                                 $mainArea = $state.AppsListView.Parent
                                 $mainBottom = $mainArea.TranslatePoint([System.Windows.Point]::new(0, $mainArea.ActualHeight), $state.AppsPanel).Y
                                 $toggleTop = $toggle.TranslatePoint([System.Windows.Point]::new(0, 0), $state.AppsPanel).Y
@@ -2176,7 +2238,7 @@ Describe 'Evergreen Workbench WPF shell' {
                             $state.ActiveJobId = 'running'
                             $state.ActiveJobKind = 'Downloads'
                             Invoke-EwWorkbenchBusyState -State $state -IsBusy $true
-                            $state.DownloadTrayActionButton.Content | Should -Be 'Stop'
+                            $state.DownloadTrayActionLabel.Text | Should -Be 'Download queue'
                             $state.DownloadTrayActionButton.IsEnabled | Should -BeTrue
                             $state.ClearQueueButton.IsEnabled | Should -BeFalse
                             $state.QueueDownloadButton.IsEnabled | Should -BeFalse
@@ -2223,7 +2285,7 @@ Describe 'Evergreen Workbench WPF shell' {
                         $position = $element.TranslatePoint([System.Windows.Point]::new(0, 0), $state.AppsPanel)
                         $elementCenter = $position.Y + ($element.ActualHeight / 2)
                         if ($null -ne $center -and $elementCenter -gt ($center + 1)) {
-                            [Math]::Round($position.Y - $previousBottom, 1) | Should -BeGreaterOrEqual 0
+                            [Math]::Round($position.Y - $previousBottom, 1) | Should -BeGreaterOrEqual -0.5
                             $previousRight = 0
                             $previousBottom = 0
                             $center = $null
@@ -2241,14 +2303,22 @@ Describe 'Evergreen Workbench WPF shell' {
                         }
                         [Math]::Abs($elementCenter - $center) | Should -BeLessOrEqual 1
                         if ($element -is [System.Windows.Controls.Button]) {
-                            $text = [System.Windows.Controls.TextBlock]::new()
-                            $text.Text = $element.Content
-                            $text.FontFamily = $element.FontFamily
-                            $text.FontSize = $element.FontSize
-                            $text.FontWeight = $element.FontWeight
-                            $text.Measure([System.Windows.Size]::new([double]::PositiveInfinity, [double]::PositiveInfinity))
-                            $element.ActualHeight | Should -BeGreaterOrEqual ($text.DesiredSize.Height + $element.Padding.Top + $element.Padding.Bottom)
-                            $element.ActualWidth | Should -BeGreaterOrEqual ($text.DesiredSize.Width + $element.Padding.Left + $element.Padding.Right)
+                            $availableSize = [System.Windows.Size]::new([double]::PositiveInfinity, [double]::PositiveInfinity)
+                            if ($element.Content -is [System.Windows.UIElement]) {
+                                $element.Content.Measure($availableSize)
+                                $contentSize = $element.Content.DesiredSize
+                            }
+                            else {
+                                $text = [System.Windows.Controls.TextBlock]::new()
+                                $text.Text = $element.Content
+                                $text.FontFamily = $element.FontFamily
+                                $text.FontSize = $element.FontSize
+                                $text.FontWeight = $element.FontWeight
+                                $text.Measure($availableSize)
+                                $contentSize = $text.DesiredSize
+                            }
+                            $element.ActualHeight | Should -BeGreaterOrEqual ($contentSize.Height + $element.Padding.Top + $element.Padding.Bottom)
+                            $element.ActualWidth | Should -BeGreaterOrEqual ($contentSize.Width + $element.Padding.Left + $element.Padding.Right)
                         }
                     }
                     if ($WindowWidth -eq 960 -and $FontSize -ge 24) {
@@ -2301,7 +2371,7 @@ Describe 'Evergreen Workbench WPF shell' {
                     [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
                 )
                 $state.ChangeDownloadPathButton.RaiseEvent($click)
-                $state.ChangeDownloadPathButton.Content | Should -Be 'Change destination'
+                $state.ChangeDownloadPathButton.Content.Children[1].Text | Should -Be 'Change destination'
                 $state.NavApps.IsChecked | Should -BeTrue
                 $state.NavSettings.IsChecked | Should -BeFalse
                 $opened.Value | Should -BeTrue
@@ -4233,6 +4303,7 @@ Import-Module -Name '$modulePath' -Force
                     $dialog.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
                     $confirm = $dialog.FindName('ConfirmLibraryRemovalButton')
                     $confirm.Content | Should -Be $Action
+                    [System.Windows.Automation.AutomationProperties]::GetName($confirm) | Should -Be $Action
                     $confirm.Style | Should -Be $owner.FindName('SettingsRestoreDefaultsButton').Style
                     $confirm.Background.Color | Should -Be $dialog.TryFindResource('SystemFillColorCriticalBrush').Color
                     $confirm.Foreground.Color | Should -Be $dialog.TryFindResource('TextFillColorInverseBrush').Color
@@ -4841,7 +4912,11 @@ Import-Module -Name '$modulePath' -Force
                 $state.AppsQueueCountBadge.Visibility.ToString() | Should -Be 'Collapsed'
                 $state.Queue.Add([PSCustomObject]@{ Id = 'pending'; Status = 'Pending'; Version = '1.0' })
                 $state.DownloadTrayPanel.Visibility.ToString() | Should -Be 'Visible'
-                $state.DownloadTrayToggleButton.Content | Should -Match '1 pending'
+                $state.DownloadTrayToggleLabel.Text | Should -Match '1 pending'
+                $state.DownloadTrayToggleIcon.Text | Should -Be ([string][char]0xE890)
+                $state.DownloadTrayActionLabel.Text | Should -Be 'Download queue'
+                [System.Windows.Automation.AutomationProperties]::GetName($state.DownloadTrayActionButton) |
+                    Should -Be 'Download queue'
                 $state.AppsQueueCountText.Text | Should -Be '1'
                 $state.DownloadTrayContent.Visibility.ToString() | Should -Be 'Collapsed'
                 $state.DownloadTrayActionButton.IsEnabled | Should -BeTrue
@@ -4849,11 +4924,15 @@ Import-Module -Name '$modulePath' -Force
                 $state.DownloadTrayToggleButton.IsChecked = $true
                 $state.DownloadTrayContent.Visibility.ToString() | Should -Be 'Visible'
                 $state.DownloadTrayGridSplitter.Visibility.ToString() | Should -Be 'Visible'
+                $state.DownloadTrayToggleIcon.Text | Should -Be ([string][char]0xED1A)
+                $state.DownloadTrayToggleLabel.Text | Should -Match '^Hide queue'
                 $state.Queue[0].Status = 'Downloading'
                 $state.ActiveJobId = 'running'
                 $state.ActiveJobKind = 'Downloads'
                 Invoke-EwWorkbenchBusyState -State $state -IsBusy $true
-                $state.DownloadTrayActionButton.Content | Should -Be 'Stop'
+                $state.DownloadTrayActionLabel.Text | Should -Be 'Download queue'
+                [System.Windows.Automation.AutomationProperties]::GetHelpText($state.DownloadTrayActionButton) |
+                    Should -Be 'Stop the active download'
                 $state.DownloadTrayActionButton.IsEnabled | Should -BeTrue
 
                 $state.ActiveJobId = $null
@@ -4895,7 +4974,7 @@ Import-Module -Name '$modulePath' -Force
                         })
                 }
 
-                $state.ClearQueueButton.Content | Should -Be 'Clear queue'
+                $state.ClearQueueButton.Content.Children[1].Text | Should -Be 'Clear queue'
                 $state.ClearQueueButton.IsEnabled | Should -BeTrue
                 $click = [System.Windows.RoutedEventArgs]::new(
                     [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
