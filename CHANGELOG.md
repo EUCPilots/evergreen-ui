@@ -11,8 +11,19 @@
 
 ### Apps and downloads
 
-- Add a Clear queue action that removes all queued downloads when no jobs are active, and keep the queue count badge stable as the count changes.
+- Add a Clear queue action that removes all queued downloads when no jobs are active.
+- Reorganize the download queue and destination controls to keep badges and paths readable and limit the destination width.
+- Keep the queue count badge stable as the count changes and the download queue toolbar compact.
+- Route maintenance status messages to the activity log and prevent stale maintenance status actions.
 - Refine the Apps Actions menu with maintenance icons and separators, clarify the Evergreen update label, and use accent styling for Actions.
+- Keep **Clear filters** enabled only when filters or hidden columns can be cleared.
+
+### Library
+
+- Add filtered Library registrations from Apps without downloading or replacing selected artifact rows.
+- Add `Add-EwLibraryApp` for saved filtered registrations, with support for replacement, named variants, `ShouldProcess`, and snapshot-checked manifest updates.
+- Confirm overlapping and duplicate registrations, validate Windows folder names, preview suggested names and folders, and show registrations awaiting a Library update without recorded artifacts.
+- Preserve downloaded artifacts and registration settings when replacing filters for an existing registration.
 
 ### Nerdio
 
