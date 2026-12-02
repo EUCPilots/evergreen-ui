@@ -90,14 +90,14 @@ Update-EwLibrary -WhatIf
 
 ## Installation
 
-To run the preview from source:
+To run the from source:
 
 ```powershell
 # Install the Evergreen dependency first
 Install-Module -Name Evergreen -Scope CurrentUser
 
-# Clone the preview branch and import the module directly
-git clone --branch v2 https://github.com/EUCPilots/evergreen-ui.git
+# Clone the main branch and import the module directly
+git clone --branch main https://github.com/EUCPilots/evergreen-ui.git
 Import-Module .\evergreen-ui\EvergreenUI\EvergreenUI.psd1
 ```
 
@@ -105,7 +105,7 @@ The module manifest requires Evergreen. `IntuneWin32App`, `Microsoft.Graph.Authe
 
 ## Usage
 
-To start the preview interface from the repository:
+To start the interface from the repository:
 
 ```powershell
 Import-Module .\EvergreenUI\EvergreenUI.psd1
