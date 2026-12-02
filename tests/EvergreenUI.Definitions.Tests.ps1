@@ -131,7 +131,7 @@ Describe 'Evergreen package definitions' {
             Should -Invoke Get-EwAppVersion -Exactly 1 -ParameterFilter { $Name -eq 'ExampleApp' }
 
             $content = Get-Content -LiteralPath $Definition -Raw | ConvertFrom-Json
-            $content.PackageInformation.Version = '2.1.0'
+            $content.PackageInformation.Version = '2.2.0'
             $content | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $Definition
             $third = Resolve-EwArtifact -DefinitionPath $Definition -CachePath $Cache
             $third.IsFromCache | Should -BeFalse

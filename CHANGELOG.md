@@ -33,7 +33,7 @@
 
 - Hide PowerShell process icons in Workbench dialogs and use neutral styling for the Library removal Cancel action.
 
-## [2.1.0]
+## [2.2.0]
 
 ### Artifact resolution
 
