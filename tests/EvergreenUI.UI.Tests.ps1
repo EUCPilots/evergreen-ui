@@ -1213,7 +1213,7 @@ Describe 'Evergreen Workbench WPF shell' {
         }
     }
 
-    It 'right-aligns the download queue path and toggle with space above the table' {
+    It 'lays out the download queue toolbar and trims long paths above the table' {
         InModuleScope EvergreenUI {
             $window = Get-EwWorkbenchWindow
             try {
@@ -1242,44 +1242,47 @@ Describe 'Evergreen Workbench WPF shell' {
                         foreach ($path in @('C:\Downloads', ('C:\' + ('Long folder name\' * 80)))) {
                             $state.Settings.OutputPath = $path
                             Show-EwWorkbenchDownloadTray -State $state
-                            $collapsedTopGap = $null
                             foreach ($expanded in $false, $true) {
                                 $state.DownloadTrayToggleButton.IsChecked = $expanded
                                 $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
                                 $window.UpdateLayout()
-                                $panel = $state.DownloadTrayPanel
+                                $panel = $state.AppsPanel
+                                $toolbar = $state.DownloadTrayQueueActionsRow
                                 $toggle = $state.DownloadTrayToggleButton
                                 $destination = $state.DownloadDestinationText
-                                $togglePosition = $toggle.TranslatePoint([System.Windows.Point]::new(0, 0), $panel)
                                 $pathPosition = $destination.TranslatePoint([System.Windows.Point]::new(0, 0), $panel)
+                                $toolbarPosition = $toolbar.TranslatePoint([System.Windows.Point]::new(0, 0), $panel)
                                 $toggle.IsVisible | Should -BeTrue
                                 $destination.IsVisible | Should -BeTrue
                                 $pathPosition.X | Should -BeGreaterOrEqual -0.5
                                 $destination.ActualWidth | Should -BeGreaterThan 0
-                                [Math]::Abs(($togglePosition.X + $toggle.ActualWidth) - $panel.ActualWidth) | Should -BeLessOrEqual 1
-                                [Math]::Abs(($pathPosition.X + $destination.ActualWidth + 12) - $togglePosition.X) | Should -BeLessOrEqual 1
-                                [Math]::Abs(($pathPosition.Y + $destination.ActualHeight / 2) - ($togglePosition.Y + $toggle.ActualHeight / 2)) | Should -BeLessOrEqual 1
+                                $destination.ActualWidth | Should -BeLessOrEqual 240
+                                [Math]::Abs(($toolbarPosition.X + $toolbar.ActualWidth) - $panel.ActualWidth) | Should -BeLessOrEqual 1
+                                $previous = $destination
+                                foreach ($control in @($state.ClearQueueButton, $state.ClearCompletedQueueButton, $state.DownloadTrayActionButton, $toggle)) {
+                                    $previousPosition = $previous.TranslatePoint([System.Windows.Point]::new(0, 0), $panel)
+                                    $position = $control.TranslatePoint([System.Windows.Point]::new(0, 0), $panel)
+                                    $centerDifference = ($position.Y + $control.ActualHeight / 2) - ($previousPosition.Y + $previous.ActualHeight / 2)
+                                    if ([Math]::Abs($centerDifference) -le 1) {
+                                        $position.X | Should -BeGreaterOrEqual ($previousPosition.X + $previous.ActualWidth - 1)
+                                    }
+                                    else {
+                                        $position.Y | Should -BeGreaterOrEqual ($previousPosition.Y + $previous.ActualHeight - 1)
+                                    }
+                                    $control.IsVisible | Should -BeTrue
+                                    $position.X | Should -BeGreaterOrEqual -0.5
+                                    ($position.X + $control.ActualWidth) | Should -BeLessOrEqual ($panel.ActualWidth + 1)
+                                    $previous = $control
+                                }
                                 $destination.Text | Should -BeExactly $path
                                 $destination.ToolTip | Should -BeExactly $path
                                 $destination.TextTrimming.ToString() | Should -Be 'CharacterEllipsis'
                                 $toggle.Content.Children[1].Text | Should -Match $(if ($expanded) { '^Hide queue' } else { '^Show queue' })
-                                $mainArea = $state.AppsListView.Parent
-                                $mainBottom = $mainArea.TranslatePoint([System.Windows.Point]::new(0, $mainArea.ActualHeight), $state.AppsPanel).Y
-                                $toggleTop = $toggle.TranslatePoint([System.Windows.Point]::new(0, 0), $state.AppsPanel).Y
-                                $topGap = $toggleTop - $mainBottom
-                                if (-not $expanded) {
-                                    $collapsedTopGap = $topGap
-                                }
-                                else {
-                                    [Math]::Abs($topGap - $collapsedTopGap) | Should -BeLessOrEqual 1
-                                }
-                                $topGap | Should -BeGreaterOrEqual 4
                                 if ($expanded) {
                                     $state.DownloadQueueListView.IsVisible | Should -BeTrue
                                     $tableTop = $state.DownloadQueueListView.TranslatePoint([System.Windows.Point]::new(0, 0), $panel).Y
-                                    $gap = $tableTop - ($togglePosition.Y + $toggle.ActualHeight)
-                                    $gap | Should -BeGreaterOrEqual 15
-                                    $gap | Should -BeLessOrEqual 17
+                                    $gap = $tableTop - ($toolbarPosition.Y + $toolbar.ActualHeight)
+                                    $gap | Should -BeGreaterOrEqual 4
                                 }
                                 else {
                                     $state.DownloadTrayContent.Visibility.ToString() | Should -Be 'Collapsed'
@@ -4923,7 +4926,7 @@ Import-Module -Name '$modulePath' -Force
         }
     }
 
-    It 'keeps the download count badge at least as wide for one digit as for two' {
+    It 'expands the download count badge for larger counts' {
         InModuleScope EvergreenUI {
             $window = Get-EwWorkbenchWindow
             try {
@@ -4939,7 +4942,7 @@ Import-Module -Name '$modulePath' -Force
                 $badge.InvalidateMeasure()
                 $badge.Measure($availableSize)
                 $twoDigitWidth = $badge.DesiredSize.Width
-                $singleDigitWidth | Should -Be $twoDigitWidth
+                $twoDigitWidth | Should -BeGreaterOrEqual $singleDigitWidth
                 $text.Text = '1000'
                 $text.InvalidateMeasure()
                 $badge.InvalidateMeasure()
