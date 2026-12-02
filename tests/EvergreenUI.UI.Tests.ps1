@@ -1384,7 +1384,9 @@ Describe 'Evergreen Workbench WPF shell' {
                         [PSCustomObject]@{ Version = '2'; Architecture = 'x86'; Channel = 'Preview'; Size = 84; URI = 'https://example.test/b.exe' }
                     )
                     Invoke-EwWorkbenchArtifactList -State $state -RebuildFilters
+                    $state.ClearArtifactFiltersButton.IsEnabled | Should -BeFalse
                     ($state.ArtifactFilterControls['Architecture'].CheckBoxes | Where-Object Tag -eq 'x64').IsChecked = $true
+                    $state.ClearArtifactFiltersButton.IsEnabled | Should -BeTrue
                     ($state.ArtifactFilterControls['Channel'].CheckBoxes | Where-Object Tag -eq 'Stable').IsChecked = $true
                     $sizeItem = $state.ShowArtifactColumnsButton.ContextMenu.Items | Where-Object Header -eq 'Size'
                     $sizeItem.IsChecked = $false
@@ -1411,6 +1413,7 @@ Describe 'Evergreen Workbench WPF shell' {
                     ($state.ArtifactsGrid.Columns | Where-Object Header -eq 'Size').Visibility.ToString() |
                         Should -Be 'Visible'
                     (Get-EwSetting).ArtifactHiddenColumns | Should -Be ''
+                    $state.ClearArtifactFiltersButton.IsEnabled | Should -BeFalse
 
                     $actions = $state.ArtifactActionsPanel.Children
                     $actions.IndexOf($state.ArtifactCountLabel) |
@@ -1423,6 +1426,51 @@ Describe 'Evergreen Workbench WPF shell' {
                         Should -Be ($actions.IndexOf($state.ArtifactExportSeparator) + 1)
                     $state.ArtifactExportSeparator.Width | Should -Be 1
                     $state.ArtifactExportSeparator.Height | Should -Be 20
+                }
+                finally { $window.Close() }
+            }
+        }
+
+        It 'enables clear only for current filters or hidden columns across app changes' {
+            InModuleScope EvergreenUI {
+                $window = Get-EwWorkbenchWindow
+                try {
+                    $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                    $state.ClearArtifactFiltersButton.IsEnabled | Should -BeFalse
+                    $state.AllArtifacts = @(
+                        [PSCustomObject]@{ Version = '1'; Architecture = 'x64'; Size = 42; URI = 'https://example.test/a.exe' }
+                        [PSCustomObject]@{ Version = '2'; Architecture = 'x86'; Size = 84; URI = 'https://example.test/b.exe' }
+                    )
+                    Invoke-EwWorkbenchArtifactList -State $state -RebuildFilters
+                    $filter = $state.ArtifactFilterControls['Architecture'].CheckBoxes | Where-Object Tag -eq 'x64'
+                    $size = $state.ShowArtifactColumnsButton.ContextMenu.Items | Where-Object Header -eq 'Size'
+                    $filter.IsChecked = $true
+                    $state.ClearArtifactFiltersButton.IsEnabled | Should -BeTrue
+                    $filter.IsChecked = $false
+                    $state.ClearArtifactFiltersButton.IsEnabled | Should -BeFalse
+                    $size.IsChecked = $false
+                    $size.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.MenuItem]::ClickEvent))
+                    $state.ClearArtifactFiltersButton.IsEnabled | Should -BeTrue
+                    $filter.IsChecked = $true
+                    $size.IsChecked = $true
+                    $size.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.MenuItem]::ClickEvent))
+                    $state.ClearArtifactFiltersButton.IsEnabled | Should -BeTrue
+                    $filter.IsChecked = $false
+                    $state.ClearArtifactFiltersButton.IsEnabled | Should -BeFalse
+
+                    $size.IsChecked = $false
+                    $size.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.MenuItem]::ClickEvent))
+                    $filter.IsChecked = $true
+                    Mock Invoke-EwWorkbenchJob {}
+                    $state.AppsListView.ItemsSource = @([PSCustomObject]@{ Name = 'Other'; FriendlyName = 'Other app' })
+                    $state.AppsListView.SelectedIndex = 0
+                    $state.ClearArtifactFiltersButton.IsEnabled | Should -BeFalse
+                    $state.AllArtifacts = @([PSCustomObject]@{ Version = '3'; Size = 12; URI = 'https://example.test/c.exe' })
+                    Invoke-EwWorkbenchArtifactList -State $state -RebuildFilters
+                    $state.ClearArtifactFiltersButton.IsEnabled | Should -BeTrue
+                    $state.AllArtifacts = @([PSCustomObject]@{ Version = '4'; Publisher = 'Example' })
+                    Invoke-EwWorkbenchArtifactList -State $state -RebuildFilters
+                    $state.ClearArtifactFiltersButton.IsEnabled | Should -BeFalse
                 }
                 finally { $window.Close() }
             }

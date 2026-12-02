@@ -204,6 +204,7 @@ function Initialize-EwWorkbenchView {
         $State.SelectedAppText.Text = "Loading versions for $($selectedApp.FriendlyName)..."
         $State.AllArtifacts = @()
         $State.ArtifactsGrid.ItemsSource = @()
+        $State.ArtifactFilterControls = @{}
         & $State.ModuleInvoker -Name 'Invoke-EwWorkbenchArtifactColumn' -Parameters @{ State = $State }
         $State.ArtifactFiltersPanel.Children.Clear()
         $State.ArtifactCountLabel.Text = 'Loading artifacts'
