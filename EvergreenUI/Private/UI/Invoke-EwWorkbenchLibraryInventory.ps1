@@ -17,7 +17,8 @@ function Invoke-EwWorkbenchLibraryInventory {
     $State.LibraryVersionsListView.ItemsSource = @()
     if ($SelectedName) {
         $State.LibraryListView.SelectedItem = $Item |
-            Where-Object { $_.Name -ceq $SelectedName -and $_.VersionCount -gt 0 } | Select-Object -First 1
+            Where-Object { $_.Name -ceq $SelectedName -and ($_.VersionCount -gt 0 -or
+                ($null -ne $_.PSObject.Properties['Status'] -and $_.Status -eq 'Awaiting library update')) } | Select-Object -First 1
     }
     Invoke-EwWorkbenchLibraryActionState -State $State
 }

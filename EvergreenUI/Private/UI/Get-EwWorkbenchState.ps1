@@ -82,6 +82,9 @@ function Get-EwWorkbenchState {
             DownloadTrayActionButton = $Window.FindName('DownloadTrayActionButton')
             DownloadDestinationText = $Window.FindName('DownloadDestinationText')
             ChangeDownloadPathButton = $Window.FindName('ChangeDownloadPathButton')
+            AddToLibraryButton = $Window.FindName('AddToLibraryButton')
+            LibraryRegistrationDestinationText = $Window.FindName('LibraryRegistrationDestinationText')
+            LibraryRegistrationContext = $null
             AppsPanel = $Window.FindName('AppsPanel')
             JobProgressBar = $Window.FindName('JobProgressBar')
             LibraryListView = $Window.FindName('LibraryListView')

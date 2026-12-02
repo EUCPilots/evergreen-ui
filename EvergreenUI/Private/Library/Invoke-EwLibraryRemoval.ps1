@@ -58,12 +58,16 @@ function Invoke-EwLibraryRemoval {
         $references = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
         $snapshots = [Collections.Generic.List[object]]::new()
         $snapshots.Add($Library)
-        $snapshots.Add($Manifest)
+        if ($Manifest.Hash) { $snapshots.Add($Manifest) }
         $retainedSources = [Collections.Generic.List[object]]::new()
         $retainedSources.Add([PSCustomObject]@{ Root = $appPath; Entries = $retained })
         foreach ($app in @($Library.Data.Applications)) {
             if ($app.Name -ceq $Name) { continue }
             $otherRoot = Get-EwLibrarySafePath -Root $Path -Path ([string]$app.Name)
+            if (-not (Test-Path -LiteralPath (Join-Path -Path $otherRoot -ChildPath "$($app.Name).json") -PathType Leaf)) {
+                Write-Verbose -Message "EvergreenUI: Registration $($app.Name) has no recorded installers"
+                continue
+            }
             $other = Get-EwLibraryFileSnapshot -Root $Path -Path (Join-Path -Path $otherRoot -ChildPath "$($app.Name).json")
             $snapshots.Add($other)
             $retainedSources.Add([PSCustomObject]@{ Root = $otherRoot; Entries = @($other.Data) })
@@ -125,11 +129,16 @@ function Invoke-EwLibraryRemoval {
             $removedFiles.Add($filePath)
             $failedFile = ''
         }
-        $locks[1].Dispose()
-        if ((Get-EwLibraryFileSnapshot -Root $Path -Path $Manifest.Path).Hash -cne $Manifest.Hash) {
-            throw 'App manifest changed before the inventory write. Review the partial file removal and reload the library.'
+        if ($Manifest.Hash) {
+            $locks[1].Dispose()
+            if ((Get-EwLibraryFileSnapshot -Root $Path -Path $Manifest.Path).Hash -cne $Manifest.Hash) {
+                throw 'App manifest changed before the inventory write. Review the partial file removal and reload the library.'
+            }
+            Write-EwJsonFile -Path $Manifest.Path -InputObject $retained
         }
-        Write-EwJsonFile -Path $Manifest.Path -InputObject $retained
+        elseif (Test-Path -LiteralPath $Manifest.Path) {
+            throw 'App manifest appeared during removal. Reload the library and confirm a new selection.'
+        }
         $manifestUpdated = $true
         Write-Verbose -Message "EvergreenUI: Removed $($Index.Count) artifact entries from $($Manifest.Path)"
         if ($EntireApplication) {
@@ -140,7 +149,7 @@ function Invoke-EwLibraryRemoval {
             }
             Write-EwJsonFile -Path $Library.Path -InputObject $Library.Data
             $applicationRemoved = $true
-            Remove-Item -LiteralPath $Manifest.Path -Force -ErrorAction Stop
+            if ($Manifest.Hash) { Remove-Item -LiteralPath $Manifest.Path -Force -ErrorAction Stop }
         }
         # Only prune empty directories belonging to the recorded files, never recurse.
         $folders = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -153,6 +162,7 @@ function Invoke-EwLibraryRemoval {
         }
         if ($EntireApplication) { $null = $folders.Add($appPath) }
         foreach ($folder in $folders | Sort-Object -Property Length -Descending) {
+            if (-not (Test-Path -LiteralPath $folder -PathType Container)) { continue }
             $null = Get-EwLibrarySafePath -Root $appPath -Path $folder
             if (@(Get-ChildItem -LiteralPath $folder -Force -ErrorAction Stop).Count -eq 0) {
                 Remove-Item -LiteralPath $folder -ErrorAction Stop

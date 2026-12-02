@@ -67,19 +67,24 @@ function Remove-EwLibraryApp {
     $applications = @($library.Data.Applications | Where-Object { $_.Name -eq $Name })
     if ($applications.Count -ne 1) { throw "Expected exactly one application named '$Name' in the library." }
     $Name = [string]$applications[0].Name
-    $manifest = Get-EwLibraryFileSnapshot -Root $Path -Path "$Name\$Name.json"
+    $manifestPath = Get-EwLibrarySafePath -Root $Path -Path "$Name\$Name.json"
+    $manifest = if (Test-Path -LiteralPath $manifestPath -PathType Leaf) {
+        Get-EwLibraryFileSnapshot -Root $Path -Path $manifestPath
+    } else {
+        [PSCustomObject]@{ Path = $manifestPath; Hash = ''; Data = @() }
+    }
     if (($ExpectedManifestHash -and $ExpectedManifestHash -cne $manifest.Hash) -or
         ($ExpectedLibraryHash -and $ExpectedLibraryHash -cne $library.Hash)) {
         throw 'Library manifests changed. Reload the library and confirm a new selection.'
     }
     $entries = @($manifest.Data)
     $entireApplication = -not $PSBoundParameters.ContainsKey('Index')
-    [int[]]$indexes = if ($entireApplication) {
+    [int[]]$indexes = @(if ($entireApplication) {
         @(for ($i = 0; $i -lt $entries.Count; $i++) { $i })
     }
     else {
         @($Index | Sort-Object -Unique)
-    }
+    })
     foreach ($rowIndex in $indexes) {
         if ($rowIndex -lt 0 -or $rowIndex -ge $entries.Count) { throw "Invalid library artifact index: $rowIndex" }
     }

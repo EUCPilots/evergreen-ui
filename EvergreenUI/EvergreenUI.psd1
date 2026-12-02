@@ -20,7 +20,7 @@
         'Get-EwSetting', 'Set-EwSetting', 'Reset-EwSetting',
         'Start-EwJob', 'Get-EwJob', 'Stop-EwJob', 'Remove-EwJob',
         'Get-EwApp', 'Get-EwFilterableProperty', 'Save-EwArtifact',
-        'Get-EwLibrary', 'Update-EwLibrary', 'Remove-EwLibraryApp',
+        'Get-EwLibrary', 'Update-EwLibrary', 'Add-EwLibraryApp', 'Remove-EwLibraryApp',
         'Get-EwDefinition', 'Resolve-EwArtifact', 'Update-EwDefinition',
         'Test-EwDetection', 'Install-EwPackage', 'New-EwPackage',
         'Connect-EwIntune', 'Disconnect-EwIntune', 'Connect-EwNerdio', 'Disconnect-EwNerdio',

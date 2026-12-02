@@ -41,7 +41,7 @@ function Invoke-EwWorkbenchJobMonitor {
         if ($installRefreshWaiting -or $definitionsLoadWaiting) {
             return
         }
-        if ($State.ActiveJobKind -in @('NerdioPublish', 'M365', 'EvergreenUpdate', 'CacheClear', 'LibraryRemoval')) {
+        if ($State.ActiveJobKind -in @('NerdioPublish', 'M365', 'EvergreenUpdate', 'CacheClear', 'LibraryRemoval', 'LibraryRegistration')) {
             return
         }
         if ($State.ActiveJobKind -in @('MaintenanceCatalog', 'MaintenanceArtifacts')) {
@@ -133,6 +133,9 @@ function Invoke-EwWorkbenchJobMonitor {
     }
     elseif ($kind -eq 'LibraryRemoval') {
         Invoke-EwWorkbenchLibraryJobResult -State $State -Job $job
+    }
+    elseif ($kind -eq 'LibraryRegistration') {
+        Write-Verbose -Message 'EvergreenUI: Deferring library registration result handling until the completed job is released'
     }
     elseif ($null -ne $job.TerminatingError) {
         if ($kind -eq 'Apps') {
@@ -446,6 +449,9 @@ function Invoke-EwWorkbenchJobMonitor {
         $State.IntuneCancellation = $null
     }
     Invoke-EwWorkbenchBusyState -State $State -IsBusy $false
+    if ($kind -eq 'LibraryRegistration') {
+        Invoke-EwWorkbenchLibraryRegistrationResult -State $State -Job $job
+    }
     if ($kind -eq 'IntuneReview') {
         $pending = $State.IntunePendingPublish
         $State.IntunePendingPublish = $null

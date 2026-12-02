@@ -21,16 +21,18 @@ function Get-EwLibraryInventory {
                 throw "Invalid application folder name in library manifest: '$name'"
             }
             $manifestPath = Get-EwLibrarySafePath -Root $Path -Path "$name\$name.json"
-            if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
-                Write-Warning -Message "EvergreenUI: Application manifest was not found: $manifestPath. Update the library to restore it."
-                continue
+            $manifest = if (Test-Path -LiteralPath $manifestPath -PathType Leaf) {
+                Get-EwLibraryFileSnapshot -Root $Path -Path $manifestPath
+            } else {
+                Write-Verbose -Message "EvergreenUI: Library registration $name is awaiting a library update"
+                $null
             }
-            $manifest = Get-EwLibraryFileSnapshot -Root $Path -Path $manifestPath
             [PSCustomObject]@{
                 ApplicationName = $name
-                ApplicationPath = [IO.Path]::GetDirectoryName($manifest.Path)
-                Versions = @($manifest.Data)
-                ManifestHash = $manifest.Hash
+                ApplicationPath = [IO.Path]::GetDirectoryName($manifestPath)
+                Versions = if ($null -ne $manifest) { @($manifest.Data) } else { @() }
+                ManifestHash = if ($null -ne $manifest) { $manifest.Hash } else { '' }
+                Status = if ($null -ne $manifest) { 'Available' } else { 'Awaiting library update' }
                 LibraryHash = $library.Hash
             }
         }

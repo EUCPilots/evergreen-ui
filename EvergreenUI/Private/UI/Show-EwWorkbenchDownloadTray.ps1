@@ -88,4 +88,5 @@ function Show-EwWorkbenchDownloadTray {
     $canAddArtifacts = $State.ArtifactsGrid.SelectedItems.Count -gt 0 -and $null -eq $State.ActiveJobId
     $State.QueueDownloadButton.IsEnabled = $canAddArtifacts
     $State.DownloadNowButton.IsEnabled = $canAddArtifacts
+    Invoke-EwWorkbenchLibraryRegistrationState -State $State
 }

@@ -5,6 +5,9 @@ function Initialize-EwWorkbenchLibraryView {
     [CmdletBinding()]
     param([Parameter(Mandatory)][Collections.IDictionary]$State)
 
+    $State.AddToLibraryButton.Add_Click({
+        & $State.ModuleInvoker -Name 'Invoke-EwWorkbenchLibraryRegistration' -Parameters @{ State = $State }
+    }.GetNewClosure())
     foreach ($kind in @('Library', 'LibraryUpdate')) {
         $button = if ($kind -eq 'Library') { $State.LoadLibraryButton } else { $State.UpdateLibraryButton }
         $button.Add_Click({
@@ -107,6 +110,16 @@ function Initialize-EwWorkbenchLibraryView {
     }.GetNewClosure())
     $State.LibraryVersionsListView.Add_SelectionChanged({
         & $State.ModuleInvoker -Name 'Invoke-EwWorkbenchLibraryActionState' -Parameters @{ State = $State }
+    }.GetNewClosure())
+    $pathDescriptor = [ComponentModel.DependencyPropertyDescriptor]::FromProperty(
+        [Windows.Controls.ComboBox]::TextProperty, [Windows.Controls.ComboBox]
+    )
+    $refreshRegistration = [EventHandler]({
+        & $State.ModuleInvoker -Name 'Invoke-EwWorkbenchLibraryRegistrationState' -Parameters @{ State = $State }
+    }.GetNewClosure())
+    $pathDescriptor.AddValueChanged($State.LibraryPathBox, $refreshRegistration)
+    $State.Window.Add_Closed({
+        $pathDescriptor.RemoveValueChanged($State.LibraryPathBox, $refreshRegistration)
     }.GetNewClosure())
     $State.LibraryPathBox.AddHandler([System.Windows.Controls.Primitives.TextBoxBase]::TextChangedEvent,
         [System.Windows.RoutedEventHandler]{

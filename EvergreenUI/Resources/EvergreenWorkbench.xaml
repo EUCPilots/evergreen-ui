@@ -790,14 +790,35 @@
                             <WrapPanel Grid.Row="0"
                                        HorizontalAlignment="Right"
                                        Margin="0,2,0,10">
-                                    <Button x:Name="ChangeDownloadPathButton"
-                                            Content="Change destination"
-                                            Height="Auto"
-                                            MinHeight="32"
-                                            Padding="12,4"
-                                            VerticalAlignment="Center"
-                                            ToolTip="Change download destination"
-                                            AutomationProperties.Name="Change destination" />
+                                    <TextBlock x:Name="LibraryRegistrationDestinationText"
+                                               MaxWidth="240"
+                                               Margin="0,0,8,0"
+                                               VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis"
+                                               AutomationProperties.Name="Selected library destination" />
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button x:Name="AddToLibraryButton"
+                                                Content="Add to library"
+                                                Height="Auto"
+                                                MinHeight="32"
+                                                Padding="12,4"
+                                                VerticalAlignment="Center"
+                                                IsEnabled="False"
+                                                ToolTipService.ShowOnDisabled="True"
+                                                AutomationProperties.Name="Add application with filters to selected library" />
+                                        <Border x:Name="LibraryRegistrationSeparator"
+                                                Width="1"
+                                                Margin="8,4"
+                                                Background="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                        <Button x:Name="ChangeDownloadPathButton"
+                                                Content="Change destination"
+                                                Height="Auto"
+                                                MinHeight="32"
+                                                Padding="12,4"
+                                                VerticalAlignment="Center"
+                                                ToolTip="Change download destination"
+                                                AutomationProperties.Name="Change destination" />
+                                    </StackPanel>
                                     <Button x:Name="DownloadNowButton"
                                             Content="Download now"
                                             Height="Auto"
@@ -1019,6 +1040,7 @@
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Application" Binding="{Binding Name}" Width="2*" ElementStyle="{StaticResource WorkbenchGridTextStyle}" />
                             <DataGridTextColumn Header="Versions" Binding="{Binding VersionCount}" Width="110" ElementStyle="{StaticResource WorkbenchGridTextStyle}" />
+                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="190" ElementStyle="{StaticResource WorkbenchGridTextStyle}" />
                             <DataGridTextColumn Header="Location" Binding="{Binding Path}" Width="3*" ElementStyle="{StaticResource WorkbenchGridTextStyle}" />
                         </DataGrid.Columns>
                     </DataGrid>

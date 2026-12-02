@@ -3616,6 +3616,415 @@ Import-Module -Name '$modulePath' -Force
         }
     }
 
+    Context 'Apps Library registration' {
+        BeforeEach {
+            $script:registrationRoot = Join-Path -Path $TestDrive -ChildPath ([guid]::NewGuid().ToString('N'))
+            $null = New-Item -Path $registrationRoot -ItemType Directory -Force
+            @{ Applications = @() } | ConvertTo-Json |
+                Set-Content -LiteralPath (Join-Path -Path $registrationRoot -ChildPath 'EvergreenLibrary.json')
+        }
+
+        It 'places Add to library before the destination action and gates it on valid filtered results, not selected rows' {
+            InModuleScope EvergreenUI -Parameters @{ Root = $registrationRoot } {
+                $window = Get-EwWorkbenchWindow
+                try {
+                    $settings = Get-EwSetting
+                    $settings.LibraryPath = $Root
+                    $state = Get-EwWorkbenchState -Window $window -Settings $settings
+                    $state.CurrentApp = [PSCustomObject]@{ Name = 'Example' }
+                    $state.AllArtifacts = @([PSCustomObject]@{ Architecture = 'x64'; Type = 'msi' })
+                    Invoke-EwWorkbenchArtifactList -State $state -RebuildFilters
+                    $state.AddToLibraryButton.IsEnabled | Should -BeFalse
+                    $state.AddToLibraryButton.ToolTip | Should -Match 'at least one'
+                    $state.ArtifactFilterControls.Architecture.CheckBoxes[0].IsChecked = $true
+                    $state.AddToLibraryButton.IsEnabled | Should -BeTrue
+                    $state.ArtifactsGrid.SelectedItems | Should -HaveCount 0
+                    $state.LibraryRegistrationDestinationText.Text | Should -Match ([regex]::Escape($Root))
+                    $siblings = $state.AddToLibraryButton.Parent.Children
+                    $index = $siblings.IndexOf($state.AddToLibraryButton)
+                    $siblings[$index + 1] | Should -Be $window.FindName('LibraryRegistrationSeparator')
+                    $siblings[$index + 2] | Should -Be $state.ChangeDownloadPathButton
+
+                    $state.ArtifactsGrid.ItemsSource = @()
+                    Invoke-EwWorkbenchLibraryRegistrationState -State $state
+                    $state.AddToLibraryButton.IsEnabled | Should -BeFalse
+                    $state.ArtifactsGrid.ItemsSource = $state.AllArtifacts
+                    $state.AppsDisplayStale = $true
+                    Invoke-EwWorkbenchLibraryRegistrationState -State $state
+                    $state.AddToLibraryButton.IsEnabled | Should -BeFalse
+                    $state.AppsDisplayStale = $false
+                    $window.Show()
+                    $window.Dispatcher.Invoke([action]{}, [Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    $state.LibraryPathBox.Text = Join-Path -Path $Root -ChildPath 'missing'
+                    $state.AddToLibraryButton.IsEnabled | Should -BeFalse
+                    $state.LibraryPathBox.Text = $Root
+                    $state.AddToLibraryButton.IsEnabled | Should -BeTrue
+                    $state.ActiveJobId = [guid]::NewGuid()
+                    Invoke-EwWorkbenchLibraryRegistrationState -State $state
+                    $state.AddToLibraryButton.IsEnabled | Should -BeFalse
+                }
+                finally { $window.Close() }
+            }
+        }
+
+        It 'saves through a real worker and immediately displays the pending registration without leaving Apps' {
+            InModuleScope EvergreenUI -Parameters @{ Root = $registrationRoot } {
+                $window = Get-EwWorkbenchWindow
+                $state = $null
+                try {
+                    $settings = Get-EwSetting
+                    $settings.LibraryPath = $Root
+                    $settings.StartupView = 'Apps'
+                    $state = Get-EwWorkbenchState -Window $window -Settings $settings
+                    $state.CurrentApp = [PSCustomObject]@{ Name = 'Example' }
+                    $state.AllArtifacts = @([PSCustomObject]@{ Architecture = 'x64'; Type = 'msi' })
+                    Invoke-EwWorkbenchArtifactList -State $state -RebuildFilters
+                    $state.ArtifactFilterControls.Architecture.CheckBoxes[0].IsChecked = $true
+                    $state.AddToLibraryButton.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
+                    $state.ActiveJobKind | Should -Be LibraryRegistration
+                    $closingArgs = [ComponentModel.CancelEventArgs]::new()
+                    Invoke-EwWorkbenchClosingGuard -State $state -ClosingArgs $closingArgs
+                    $closingArgs.Cancel | Should -BeTrue
+                    $state.AddToLibraryButton.IsEnabled | Should -BeFalse
+                    $state.ArtifactFiltersPanel.IsEnabled | Should -BeFalse
+                    $deadline = [DateTime]::UtcNow.AddSeconds(30)
+                    do {
+                        Start-Sleep -Milliseconds 50
+                        Invoke-EwWorkbenchJobMonitor -State $state
+                    } while ($null -ne $state.ActiveJobId -and [DateTime]::UtcNow -lt $deadline)
+                    $state.ActiveJobId | Should -BeNullOrEmpty
+                    $closingArgs = [ComponentModel.CancelEventArgs]::new()
+                    Invoke-EwWorkbenchClosingGuard -State $state -ClosingArgs $closingArgs
+                    $closingArgs.Cancel | Should -BeFalse
+                    $state.StatusLabel.Text | Should -Match 'none were downloaded'
+                    $state.LibraryListView.ItemsSource | Should -HaveCount 1
+                    $state.LibraryListView.SelectedItem.Name | Should -Be Example
+                    $state.LibraryListView.SelectedItem.Status | Should -Be 'Awaiting library update'
+                    $state.LibraryListView.SelectedItem.VersionCount | Should -Be 0
+                    $state.RemoveLibraryAppButton.IsEnabled | Should -BeTrue
+                    $state.NavApps.IsChecked | Should -BeTrue
+                    Join-Path -Path $Root -ChildPath 'Example' | Should -Not -Exist
+                }
+                finally {
+                    if ($null -ne $state -and $null -ne $state.ActiveJobId) {
+                        $null = Stop-EwJob -Id $state.ActiveJobId -Confirm:$false
+                        Remove-EwJob -Id $state.ActiveJobId -Confirm:$false
+                    }
+                    $window.Close()
+                }
+            }
+
+        }
+
+        It 'adds a named variant through real workers and preserves an occupied name for correction' {
+            InModuleScope EvergreenUI -Parameters @{ Root = $registrationRoot } {
+                Add-EwLibraryApp -Path $Root -Name Example -Filter @{ Architecture = 'x64' } | Out-Null
+                $original = (Get-Content -LiteralPath (Join-Path -Path $Root -ChildPath 'EvergreenLibrary.json') -Raw | ConvertFrom-Json).Applications[0].Filter
+                $script:variantChoiceCount = 0
+                Mock Show-EwWorkbenchLibraryRegistrationDialog {
+                    $script:variantChoiceCount++
+                    [PSCustomObject]@{
+                        Action = 'Add'
+                        RegistrationName = if ($script:variantChoiceCount -eq 1) { 'example' } else { 'ExampleArm' }
+                    }
+                }
+                $window = Get-EwWorkbenchWindow
+                $state = $null
+                try {
+                    $settings = Get-EwSetting
+                    $settings.LibraryPath = $Root
+                    $state = Get-EwWorkbenchState -Window $window -Settings $settings
+                    $state.CurrentApp = [PSCustomObject]@{ Name = 'Example' }
+                    $state.AllArtifacts = @([PSCustomObject]@{ Architecture = 'arm64' })
+                    Invoke-EwWorkbenchArtifactList -State $state -RebuildFilters
+                    $state.ArtifactFilterControls.Architecture.CheckBoxes[0].IsChecked = $true
+                    Invoke-EwWorkbenchLibraryRegistration -State $state
+                    $deadline = [DateTime]::UtcNow.AddSeconds(30)
+                    do {
+                        Start-Sleep -Milliseconds 50
+                        Invoke-EwWorkbenchJobMonitor -State $state
+                    } while ($null -ne $state.ActiveJobId -and [DateTime]::UtcNow -lt $deadline)
+                    $state.ActiveJobId | Should -BeNullOrEmpty
+                    Should -Invoke Show-EwWorkbenchLibraryRegistrationDialog -Exactly 2
+                    Should -Invoke Show-EwWorkbenchLibraryRegistrationDialog -Exactly 1 -ParameterFilter {
+                        $InitialName -ceq 'example' -and $ValidationError -match 'already used'
+                    }
+                    $applications = (Get-Content -LiteralPath (Join-Path -Path $Root -ChildPath 'EvergreenLibrary.json') -Raw | ConvertFrom-Json).Applications
+                    $applications | Should -HaveCount 2
+                    $applications[0].Name | Should -Be Example
+                    $applications[0].Filter | Should -BeExactly $original
+                    $applications[1].Name | Should -Be ExampleArm
+                    $applications[1].EvergreenApp | Should -Be Example
+                    $applications[1].Filter | Should -Match arm64
+                    $state.LibraryListView.ItemsSource | Should -HaveCount 2
+                    $state.LibraryListView.SelectedItem.Name | Should -Be ExampleArm
+                    $state.StatusLabel.Text | Should -Match 'none were downloaded'
+                    Join-Path -Path $Root -ChildPath 'ExampleArm' | Should -Not -Exist
+                }
+                finally {
+                    if ($null -ne $state -and $null -ne $state.ActiveJobId) {
+                        $null = Stop-EwJob -Id $state.ActiveJobId -Confirm:$false
+                        Remove-EwJob -Id $state.ActiveJobId -Confirm:$false
+                    }
+                    $window.Close()
+                }
+            }
+        }
+
+        It 'keeps the registration and destination actions together at minimum width in <Theme> with font <FontSize>' -ForEach @(
+            @{ Theme = 'Light'; FontSize = 12 }
+            @{ Theme = 'Dark'; FontSize = 24 }
+            @{ Theme = 'Light'; FontSize = 32 }
+        ) {
+            InModuleScope EvergreenUI -Parameters @{ Theme = $Theme; FontSize = $FontSize } {
+                $window = Get-EwWorkbenchWindow
+                try {
+                    $settings = Get-EwSetting
+                    $settings.Theme = $Theme
+                    $settings.StartupView = 'Apps'
+                    $state = Get-EwWorkbenchState -Window $window -Settings $settings
+                    $window.Width = 960
+                    $window.FontSize = $FontSize
+                    $window.Show()
+                    $window.Dispatcher.Invoke([action]{}, [Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    $window.UpdateLayout()
+                    $add = $state.AddToLibraryButton
+                    $change = $state.ChangeDownloadPathButton
+                    $separator = $window.FindName('LibraryRegistrationSeparator')
+                    $addPosition = $add.TranslatePoint([Windows.Point]::new(0, 0), $state.AppsPanel)
+                    $changePosition = $change.TranslatePoint([Windows.Point]::new(0, 0), $state.AppsPanel)
+                    $changePosition.X | Should -BeGreaterThan ($addPosition.X + $add.ActualWidth)
+                    [Math]::Abs($addPosition.Y - $changePosition.Y) | Should -BeLessOrEqual 1
+                    $separator.ActualHeight | Should -BeGreaterThan 0
+                    $separator.Background | Should -Not -BeNullOrEmpty
+                    foreach ($button in $add, $change, $state.DownloadNowButton, $state.QueueDownloadButton) {
+                        $position = $button.TranslatePoint([Windows.Point]::new(0, 0), $state.AppsPanel)
+                        $position.X | Should -BeGreaterOrEqual 0
+                        ($position.X + $button.ActualWidth) | Should -BeLessOrEqual ($state.AppsPanel.ActualWidth + 1)
+                        ($position.Y + $button.ActualHeight) | Should -BeLessOrEqual ($state.AppsPanel.ActualHeight + 1)
+                    }
+                }
+                finally { $window.Close() }
+            }
+        }
+
+        It 'requires confirmation for changed filters and preserves the reviewed snapshot on continuation' {
+            InModuleScope EvergreenUI -Parameters @{ Root = $registrationRoot } {
+                $window = Get-EwWorkbenchWindow
+                try {
+                    $settings = Get-EwSetting
+                    $settings.LibraryPath = $Root
+                    $state = Get-EwWorkbenchState -Window $window -Settings $settings
+                    $state.CurrentApp = [PSCustomObject]@{ Name = 'Example' }
+                    $state.AllArtifacts = @([PSCustomObject]@{ Architecture = 'x64' })
+                    Invoke-EwWorkbenchArtifactList -State $state -RebuildFilters
+                    $state.ArtifactFilterControls.Architecture.CheckBoxes[0].IsChecked = $true
+                    $context = @{ Path = $Root; Name = 'Example'; Filter = @{ Architecture = 'x64' } }
+                    $plan = [PSCustomObject]@{ LibraryHash = 'reviewed-hash' }
+                    $job = [PSCustomObject]@{
+                        State = 'Completed'; TerminatingError = $null
+                        Output = @([PSCustomObject]@{ Plan = $plan; InitialName = ''; ValidationError = '' })
+                    }
+                    Mock Show-EwWorkbenchLibraryRegistrationDialog { $null }
+                    Mock Invoke-EwWorkbenchLibraryRegistration {}
+                    $state.LibraryRegistrationContext = $context
+                    Invoke-EwWorkbenchLibraryRegistrationResult -State $state -Job $job
+                    Should -Invoke Invoke-EwWorkbenchLibraryRegistration -Exactly 0
+                    $state.StatusLabel.Text | Should -Match 'cancelled'
+                    Mock Show-EwWorkbenchLibraryRegistrationDialog { [PSCustomObject]@{ Action = 'Replace'; RegistrationName = 'Example' } }
+                    $state.LibraryRegistrationContext = $context
+                    Invoke-EwWorkbenchLibraryRegistrationResult -State $state -Job $job
+                    Should -Invoke Invoke-EwWorkbenchLibraryRegistration -Exactly 1 -ParameterFilter {
+                        $Parameters.Replace -and $Parameters.ExpectedLibraryHash -eq 'reviewed-hash' -and $Parameters.RegistrationName -eq 'Example'
+                    }
+                    Mock Show-EwWorkbenchLibraryRegistrationDialog { [PSCustomObject]@{ Action = 'Add'; RegistrationName = 'ExampleBeta' } }
+                    $state.LibraryRegistrationContext = @{ Path = $Root; Name = 'Example'; Filter = @{ Architecture = 'x64' } }
+                    Invoke-EwWorkbenchLibraryRegistrationResult -State $state -Job $job
+                    Should -Invoke Invoke-EwWorkbenchLibraryRegistration -Exactly 1 -ParameterFilter {
+                        -not $Parameters.Contains('Replace') -and $Parameters.RegistrationName -eq 'ExampleBeta' -and $Parameters.ExpectedLibraryHash -eq 'reviewed-hash'
+                    }
+                }
+                finally { $window.Close() }
+            }
+        }
+
+        It 'reports worker failures without claiming a successful add' {
+            InModuleScope EvergreenUI {
+                $window = Get-EwWorkbenchWindow
+                try {
+                    $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                    $state.LibraryRegistrationContext = @{ Name = 'Example' }
+                    $job = [PSCustomObject]@{ State = 'Failed'; TerminatingError = $null; Output = @() }
+                    Invoke-EwWorkbenchLibraryRegistrationResult -State $state -Job $job
+                    $state.StatusLabel.Text | Should -Match 'outcome unavailable'
+                    $state.StatusLabel.Tag | Should -Be Error
+                    $state.LibraryRegistrationContext | Should -BeNullOrEmpty
+                }
+                finally { $window.Close() }
+            }
+        }
+
+        It 'requires a replacement target and keeps invalid custom names available for correction' {
+            InModuleScope EvergreenUI -Parameters @{ Root = $registrationRoot } {
+                Add-EwLibraryApp -Path $Root -Name Example -Filter @{ Architecture = 'x64' } | Out-Null
+                Add-EwLibraryApp -Path $Root -Name Example -RegistrationName ExampleBeta -Filter @{ Channel = 'Beta' } | Out-Null
+                $plan = Get-EwLibraryRegistrationPlan -Path $Root -Name Example -Filter @{ Architecture = 'arm64' }
+                $owner = Get-EwWorkbenchWindow
+                $dialog = $null
+                try {
+                    $owner.Show()
+                    $dialog = New-EwWorkbenchLibraryRegistrationDialog -Owner $owner -Plan $plan
+                    $combo = $dialog.FindName('ExistingRegistrationCombo')
+                    $replace = $dialog.FindName('ReplaceLibraryRegistrationButton')
+                    $add = $dialog.FindName('AddNamedLibraryRegistrationButton')
+                    $name = $dialog.FindName('NewRegistrationNameBox')
+                    $dialog.FindName('CancelLibraryRegistrationButton').IsDefault | Should -BeTrue
+                    $combo.SelectedIndex | Should -Be -1
+                    $replace.IsEnabled | Should -BeFalse
+                    $combo.SelectedIndex = 1
+                    $replace.IsEnabled | Should -BeTrue
+                    $dialog.FindName('ExistingRegistrationFilterText').Text | Should -BeExactly $combo.SelectedItem.Filter
+                    $add.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
+                    $dialog.FindName('NewRegistrationNamePanel').Visibility | Should -Be ([Windows.Visibility]::Visible)
+                    foreach ($invalid in 'example', 'CON', 'Bad\Name') {
+                        $name.Text = $invalid
+                        $add.IsEnabled | Should -BeFalse
+                        $name.Text | Should -BeExactly $invalid
+                        $dialog.FindName('RegistrationValidationText').Text | Should -Not -BeNullOrEmpty
+                    }
+                    $name.Text = 'ExampleArm'
+                    $add.IsEnabled | Should -BeTrue
+                    $dialog.FindName('NewRegistrationFolderText').Text | Should -Be "New Library folder: $Root\ExampleArm"
+                    @(Get-EwLibrary -Path $Root) | Should -HaveCount 2
+                }
+                finally {
+                    if ($null -ne $dialog) { $dialog.Close() }
+                    $owner.Close()
+                }
+            }
+        }
+
+        It 'keeps registration choices visible with <Theme> theme and font <FontSize>' -ForEach @(
+            @{ Theme = 'Light'; FontSize = 14 }
+            @{ Theme = 'Dark'; FontSize = 32 }
+        ) {
+            InModuleScope EvergreenUI -Parameters @{ Root = $registrationRoot; Theme = $Theme; FontSize = $FontSize } {
+                Add-EwLibraryApp -Path $Root -Name Example -Filter @{ Architecture = 'x64' } | Out-Null
+                $plan = Get-EwLibraryRegistrationPlan -Path $Root -Name Example -Filter @{ Architecture = 'arm64' }
+                $owner = Get-EwWorkbenchWindow
+                $dialog = $null
+                try {
+                    $owner.Width = 960
+                    $owner.Height = 660
+                    $owner.FontSize = $FontSize
+                    $owner.ThemeMode = [Windows.ThemeMode]::$Theme
+                    $owner.Show()
+                    $dialog = New-EwWorkbenchLibraryRegistrationDialog -Owner $owner -Plan $plan -InitialName ExampleArm
+                    $dialog.Show()
+                    $dialog.Dispatcher.Invoke([action]{}, [Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    $dialog.UpdateLayout()
+                    $dialog.ThemeMode | Should -Be $owner.ThemeMode
+                    $dialog.FontSize | Should -Be $FontSize
+                    $dialog.ActualHeight | Should -BeLessOrEqual $dialog.MaxHeight
+                    foreach ($controlName in 'CancelLibraryRegistrationButton', 'ReplaceLibraryRegistrationButton', 'AddNamedLibraryRegistrationButton') {
+                        $button = $dialog.FindName($controlName)
+                        $position = $button.TranslatePoint([Windows.Point]::new(0, 0), $dialog)
+                        $position.X | Should -BeGreaterOrEqual 0
+                        $position.Y | Should -BeGreaterOrEqual 0
+                        ($position.X + $button.ActualWidth) | Should -BeLessOrEqual $dialog.ActualWidth
+                        ($position.Y + $button.ActualHeight) | Should -BeLessOrEqual $dialog.ActualHeight
+                        $button.ActualHeight | Should -BeGreaterOrEqual 32
+                    }
+                }
+                finally {
+                    if ($null -ne $dialog) { $dialog.Close() }
+                    $owner.Close()
+                }
+            }
+        }
+
+        It 'returns the explicit <Action> choice from the registration dialog' -ForEach @(
+            @{ Action = 'Cancel' }
+            @{ Action = 'Replace' }
+            @{ Action = 'Add' }
+        ) {
+            InModuleScope EvergreenUI -Parameters @{ Root = $registrationRoot; Choice = $Action } {
+                $dialogChoice = $Choice
+                Add-EwLibraryApp -Path $Root -Name Example -Filter @{ Architecture = 'x64' } | Out-Null
+                Add-EwLibraryApp -Path $Root -Name Example -RegistrationName ExampleBeta -Filter @{ Channel = 'Beta' } | Out-Null
+                $plan = Get-EwLibraryRegistrationPlan -Path $Root -Name Example -Filter @{ Architecture = 'arm64' }
+                $owner = Get-EwWorkbenchWindow
+                $dialog = $null
+                $timer = [Windows.Threading.DispatcherTimer]::new()
+                $interaction = @{ Error = $null }
+                try {
+                    $owner.Show()
+                    $dialog = New-EwWorkbenchLibraryRegistrationDialog -Owner $owner -Plan $plan
+                    $timer.Interval = [timespan]::FromMilliseconds(100)
+                    $timer.Add_Tick({
+                        $timer.Stop()
+                        try {
+                            switch ($dialogChoice) {
+                                'Cancel' { $dialog.Close() }
+                                'Replace' {
+                                    $dialog.FindName('ExistingRegistrationCombo').SelectedIndex = 1
+                                    $dialog.FindName('ReplaceLibraryRegistrationButton').RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
+                                }
+                                'Add' {
+                                    $button = $dialog.FindName('AddNamedLibraryRegistrationButton')
+                                    $button.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
+                                    $dialog.FindName('NewRegistrationNameBox').Text = 'ExampleArm'
+                                    $button.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
+                                }
+                                default { throw "Unknown dialog choice: $dialogChoice" }
+                            }
+                        }
+                        catch { $interaction.Error = $_; $dialog.Close() }
+                    }.GetNewClosure())
+                    $timer.Start()
+                    $result = $dialog.ShowDialog()
+                    $interaction.Error | Should -BeNullOrEmpty
+                    if ($Choice -eq 'Cancel') {
+                        $result | Should -BeFalse
+                        $dialog.Tag | Should -BeNullOrEmpty
+                    }
+                    else {
+                        $result | Should -BeTrue
+                        $dialog.Tag.Action | Should -Be $Choice
+                        $dialog.Tag.RegistrationName | Should -Be $(if ($Choice -eq 'Replace') { 'ExampleBeta' } else { 'ExampleArm' })
+                    }
+                }
+                finally {
+                    $timer.Stop()
+                    if ($null -ne $dialog) { $dialog.Close() }
+                    $owner.Close()
+                }
+            }
+        }
+
+        It 'keeps a failed inventory refresh visible after a successful registration save' {
+            InModuleScope EvergreenUI {
+                $window = Get-EwWorkbenchWindow
+                try {
+                    $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                    $state.LibraryRegistrationContext = @{ Name = 'Example'; Path = 'C:\Library' }
+                    $job = [PSCustomObject]@{
+                        State = 'Completed'; TerminatingError = $null
+                        Output = @([PSCustomObject]@{
+                            Plan = $null; Items = @(); RefreshError = 'Access denied'
+                            Result = [PSCustomObject]@{ Succeeded = $true; Status = 'Added'; Name = 'Example'; Path = 'C:\Library' }
+                        })
+                    }
+                    Invoke-EwWorkbenchLibraryRegistrationResult -State $state -Job $job
+                    $state.StatusLabel.Text | Should -Match 'refresh failed: Access denied'
+                    $state.StatusLabel.Tag | Should -Be Error
+                    $state.LoadedLibraryPath | Should -BeNullOrEmpty
+                }
+                finally { $window.Close() }
+            }
+        }
+    }
+
     Context 'Library removal' {
         BeforeEach {
             $script:removalRoot = Join-Path -Path $TestDrive -ChildPath ([guid]::NewGuid().ToString('N'))
