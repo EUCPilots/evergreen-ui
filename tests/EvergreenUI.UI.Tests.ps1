@@ -46,11 +46,25 @@ namespace EvergreenUI {
         [DllImport("user32.dll")]
         public static extern IntPtr SendMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
         [DllImport("user32.dll")]
+        public static extern bool PrintWindow(IntPtr hwnd, IntPtr dc, uint flags);
+        [DllImport("user32.dll")]
+        public static extern uint GetDpiForWindow(IntPtr hwnd);
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
+        [DllImport("user32.dll")]
         private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
         [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW", SetLastError = true)]
         private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool SetWindowPos(IntPtr hwnd, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetDC(IntPtr hwnd);
+        [DllImport("user32.dll")]
+        private static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
+        [DllImport("gdi32.dll")]
+        private static extern uint GetPixel(IntPtr dc, int x, int y);
+        [DllImport("dwmapi.dll")]
+        public static extern int DwmFlush();
         [DllImport("dwmapi.dll")]
         private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out Rect rect, int size);
 
@@ -65,6 +79,26 @@ namespace EvergreenUI {
             int result = DwmGetWindowAttribute(hwnd, 9, out Rect rect, Marshal.SizeOf<Rect>());
             if (result != 0) Marshal.ThrowExceptionForHR(result);
             return new[] { rect.Left, rect.Top, rect.Right, rect.Bottom };
+        }
+        public static int[] GetWindowBounds(IntPtr hwnd) {
+            if (!GetWindowRect(hwnd, out Rect rect)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+            return new[] { rect.Left, rect.Top, rect.Right, rect.Bottom };
+        }
+        public static int[] GetCaptionButtonBounds(IntPtr hwnd) {
+            int result = DwmGetWindowAttribute(hwnd, 5, out Rect rect, Marshal.SizeOf<Rect>());
+            if (result != 0) Marshal.ThrowExceptionForHR(result);
+            return new[] { rect.Left, rect.Top, rect.Right, rect.Bottom };
+        }
+        public static int[] GetScreenPixel(int x, int y) {
+            IntPtr dc = GetDC(IntPtr.Zero);
+            if (dc == IntPtr.Zero) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+            try {
+                uint color = GetPixel(dc, x, y);
+                if (color == uint.MaxValue) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                return new[] { (int)(color & 255), (int)((color >> 8) & 255), (int)((color >> 16) & 255) };
+            } finally {
+                ReleaseDC(IntPtr.Zero, dc);
+            }
         }
         public static void SetWindowBounds(IntPtr hwnd, int x, int y, int width, int height) {
             if (!SetWindowPos(hwnd, IntPtr.Zero, x, y, width, height, 0x214)) {
@@ -83,6 +117,173 @@ AfterAll {
 }
 
 Describe 'Evergreen Workbench WPF shell' {
+    It 'refreshes the caption cutout in a modal window without capturing caller state' {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            $state = [PSCustomObject]@{ Window = $window }
+            $updateCaptionCutout = $null
+            $errorsBefore = @($Error)
+            $modal = @{ Tick = 0; RefreshCount = 0 }
+            $timer = [System.Windows.Threading.DispatcherTimer]::new()
+            $timer.Interval = [timespan]::FromMilliseconds(100)
+            $timer.Add_Tick({
+                $modal.Tick++
+                if ($modal.Tick -in 1, 3) {
+                    $window.FindName('WorkbenchRoot').Clip = $null
+                    $handle = [System.Windows.Interop.WindowInteropHelper]::new($window).Handle
+                    $null = [EvergreenUI.WorkbenchCaptionTestNative]::SendMessage(
+                        $handle, 0x031E, [IntPtr]::Zero, [IntPtr]::Zero
+                    )
+                }
+                elseif ($modal.Tick -in 2, 4) {
+                    if ($null -ne $window.FindName('WorkbenchRoot').Clip) {
+                        $modal.RefreshCount++
+                    }
+                }
+                else {
+                    $timer.Stop()
+                    $window.Close()
+                }
+            }.GetNewClosure())
+            try {
+                $window.ShowActivated = $false
+                $window.ShowInTaskbar = $false
+                $timer.Start()
+                $null = $window.ShowDialog()
+                $state.Window | Should -Be $window
+                $modal.RefreshCount | Should -Be 2 -Because 'each queued update must execute with the caption helper state'
+                $captionErrors = @($Error | Where-Object {
+                    $_ -notin $errorsBefore -and $_.InvocationInfo.ScriptName -like '*Initialize-EwWorkbenchCaptionButtonCutout.ps1'
+                })
+                $captionErrors | Should -BeNullOrEmpty
+            }
+            finally {
+                $timer.Stop()
+                $window.Close()
+            }
+        }
+    }
+
+    It 'anchors the activity log at the bottom of the workbench' {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $window.ShowActivated = $true
+                $window.ShowInTaskbar = $false
+                $window.WindowState = [System.Windows.WindowState]::Maximized
+                $window.Show()
+                $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                $expander = $window.FindName('ActivityLog').Parent.Parent
+                $expander.IsExpanded = $true
+                $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+
+                [System.Windows.Controls.Grid]::GetRow($expander) | Should -Be 2
+                $root = $window.FindName('WorkbenchRoot')
+                $rootBottom = $root.PointToScreen([System.Windows.Point]::new(0, $root.ActualHeight)).Y
+                $expanderBottom = $expander.PointToScreen(
+                    [System.Windows.Point]::new(0, $expander.ActualHeight)
+                ).Y
+                $scale = [System.Windows.PresentationSource]::FromVisual($window).CompositionTarget.TransformToDevice.M22
+                [Math]::Abs(($rootBottom - $expanderBottom) - ($expander.Margin.Right * $scale)) |
+                    Should -BeLessOrEqual 1 -Because 'the bottom spacing matches the horizontal margin'
+            }
+            finally {
+                $window.Close()
+            }
+        }
+    }
+
+    It 'preserves native caption hit targets and their drawing area in normal and maximized states' -Skip:$isGitHubRunner {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $window.ShowActivated = $true
+                $window.ShowInTaskbar = $false
+                $window.ThemeMode = [System.Windows.ThemeMode]::Light
+                $window.Show()
+                $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                $handle = [System.Windows.Interop.WindowInteropHelper]::new($window).Handle
+                $root = $window.FindName('WorkbenchRoot')
+                foreach ($windowState in [System.Windows.WindowState]::Normal, [System.Windows.WindowState]::Maximized) {
+                    $window.WindowState = $windowState
+                    $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    [EvergreenUI.WorkbenchCaptionTestNative]::DwmFlush() | Should -Be 0
+
+                    $bounds = [EvergreenUI.WorkbenchCaptionTestNative]::GetCaptionButtonBounds($handle)
+                    $frame = [EvergreenUI.WorkbenchCaptionTestNative]::GetFrameBounds($handle)
+                    $source = [System.Windows.Interop.HwndSource]::FromHwnd($handle)
+                    $transform = $source.CompositionTarget.TransformFromDevice
+                    $topLeft = $transform.Transform(
+                        [System.Windows.Point]::new($bounds[0], $bounds[1])
+                    )
+                    $bottomRight = $transform.Transform(
+                        [System.Windows.Point]::new($bounds[2], $bounds[3])
+                    )
+                    $captionCenter = [System.Windows.Point]::new(
+                        ($topLeft.X + $bottomRight.X) / 2,
+                        ($topLeft.Y + $bottomRight.Y) / 2
+                    )
+                    $root.Clip | Should -BeOfType ([System.Windows.Media.CombinedGeometry])
+                    $root.Clip.FillContains($captionCenter) | Should -BeFalse
+                    $root.Clip.FillContains([System.Windows.Point]::new(50, 50)) | Should -BeTrue
+                    $root.Clip.FillContains(
+                        [System.Windows.Point]::new($root.ActualWidth - 1, $root.ActualHeight / 2)
+                    ) | Should -BeTrue -Because "the clip must reach the right edge in the $windowState state"
+                    $root.Clip.FillContains(
+                        [System.Windows.Point]::new($root.ActualWidth / 2, $root.ActualHeight - 1)
+                    ) | Should -BeTrue -Because "the clip must reach the bottom edge in the $windowState state"
+
+                    $buttonWidth = $bounds[2] - $bounds[0]
+                    $expectedHitTests = @(8, 9, 20)
+                    for ($index = 0; $index -lt 3; $index++) {
+                        $buttonLeft = [int]($bounds[0] + $buttonWidth * $index / 3)
+                        $buttonRight = [int]($bounds[0] + $buttonWidth * ($index + 1) / 3)
+                        $centerX = [int]($frame[0] + ($buttonLeft + $buttonRight) / 2)
+                        $centerY = [int]($frame[1] + ($bounds[1] + $bounds[3]) / 2)
+                        $buttonName = @('Minimize', 'Maximize', 'Close')[$index]
+                        $packedCoordinates = ([long][int]$centerX -band 0xffff) -bor (
+                            ([long][int]$centerY -band 0xffff) -shl 16
+                        )
+                        $hitTest = [EvergreenUI.WorkbenchCaptionTestNative]::SendMessage(
+                            $handle, 0x84, [IntPtr]::Zero, [IntPtr]::new($packedCoordinates)
+                        ).ToInt64()
+                        $hitTest | Should -Be $expectedHitTests[$index] -Because (
+                            "the $buttonName native caption action must remain available in the $windowState state"
+                        )
+                    }
+                }
+            }
+            finally {
+                $window.Close()
+            }
+        }
+    }
+
+    It 'renders the Mica body below the custom title bar on startup' -Skip:$isGitHubRunner {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $window.ShowActivated = $true
+                $window.ShowInTaskbar = $false
+                $window.WindowState = [System.Windows.WindowState]::Maximized
+                $window.Show()
+                $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                if (-not (Test-EwWorkbenchMicaAvailable -Window $window)) {
+                    Set-ItResult -Skipped -Because 'WPF Mica is unavailable under the current Windows policies.'
+                }
+
+                [EvergreenUI.WorkbenchCaptionTestNative]::DwmFlush() | Should -Be 0
+                $handle = [System.Windows.Interop.WindowInteropHelper]::new($window).Handle
+                $frame = [EvergreenUI.WorkbenchCaptionTestNative]::GetFrameBounds($handle)
+                $pixel = [EvergreenUI.WorkbenchCaptionTestNative]::GetScreenPixel($frame[0] + 100, $frame[1] + 120)
+                ($pixel -join ',') | Should -Not -BeExactly '0,0,0' -Because 'the Mica body must not render as black'
+            }
+            finally {
+                $window.Close()
+            }
+        }
+    }
+
     It 'animates library updates until measurable job progress arrives' {
         InModuleScope EvergreenUI {
             $window = Get-EwWorkbenchWindow
@@ -187,6 +388,67 @@ Describe 'Evergreen Workbench WPF shell' {
         }
     }
 
+    It 'places the requested Fluent icons before the button labels' {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                foreach ($case in @(
+                        @{ Name = 'ClearArtifactFiltersButton'; Glyph = [char]0xE8E6; Label = 'Clear filters' }
+                        @{ Name = 'ClearQueueButton'; Glyph = [char]0xE8E6; Label = 'Clear queue' }
+                        @{ Name = 'AddToLibraryButton'; Glyph = [char]0xE710; Label = 'Add to library' }
+                        @{ Name = 'ChangeDownloadPathButton'; Glyph = [char]0xE8DE; Label = 'Change destination' }
+                        @{ Name = 'DownloadNowButton'; Glyph = [char]0xE896; Label = 'Download now' }
+                        @{ Name = 'DownloadTrayActionButton'; Glyph = [char]0xE8FD; Label = 'Download queue' }
+                        @{ Name = 'RemoveLibraryAppButton'; Glyph = [char]0xE74D; Label = 'Remove application' }
+                        @{ Name = 'RemoveLibraryVersionsButton'; Glyph = [char]0xE74D; Label = 'Remove versions' }
+                        @{ Name = 'LoadPackageDefinitionsButton'; Glyph = [char]0xE72C; Label = 'Reload definitions' }
+                        @{ Name = 'ReloadInstallDefinitionsButton'; Glyph = [char]0xE72C; Label = 'Reload definitions' }
+                        @{ Name = 'PublishIntuneUpdateButton'; Glyph = [char]0xE8B5; Label = 'Import update for existing installations...' }
+                    )) {
+                    $content = $window.FindName($case.Name).Content
+                    $content.Children[0].Text | Should -Be ([string]$case.Glyph)
+                    $content.Children[0].FontFamily.Source | Should -Be 'Segoe Fluent Icons, Segoe MDL2 Assets'
+                    $content.Children[1].Text | Should -Be $case.Label
+                }
+            }
+            finally {
+                $window.Close()
+            }
+        }
+    }
+
+    It 'keeps the download queue toggle styled like a standard button in both states' {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $window.ThemeMode = [System.Windows.ThemeMode]::Dark
+                $window.WindowStartupLocation = 'Manual'
+                $window.Left = -10000
+                $window.Top = -10000
+                $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                $state.Queue.Add([PSCustomObject]@{ Id = 'pending'; Status = 'Pending'; Version = '1.0' })
+                $window.Show()
+                $window.UpdateLayout()
+                $standardButton = $state.ChangeDownloadPathButton
+                $toggleButton = $state.DownloadTrayToggleButton
+                $toggleButton.IsChecked = $false
+                Show-EwWorkbenchDownloadTray -State $state
+                $window.UpdateLayout()
+
+                $toggleButton.Background.Color | Should -Be $standardButton.Background.Color
+                $toggleButton.Foreground.Color | Should -Be $standardButton.Foreground.Color
+
+                $toggleButton.IsChecked = $true
+                $window.UpdateLayout()
+                $toggleButton.Background.Color | Should -Be $standardButton.Background.Color
+                $toggleButton.Foreground.Color | Should -Be $standardButton.Foreground.Color
+            }
+            finally {
+                $window.Close()
+            }
+        }
+    }
+
     It 'groups the Apps search controls with an icon at the right of the empty search box' {
         InModuleScope EvergreenUI {
             $window = Get-EwWorkbenchWindow
@@ -202,8 +464,11 @@ Describe 'Evergreen Workbench WPF shell' {
                 $count = $window.FindName('AppCountLabel')
                 $separator = $window.FindName('AppsActionsSeparator')
                 $actions = $window.FindName('EvergreenMenuButton')
+                $download = $window.FindName('DownloadTrayActionButton')
 
                 $search.ActualWidth | Should -Be 315
+                $actions.MinWidth | Should -Be 110
+                $actions.ActualWidth | Should -BeGreaterOrEqual 110
                 [System.Windows.Automation.AutomationProperties]::GetName($search) | Should -Be 'Search applications'
                 [System.Windows.Automation.AutomationProperties]::GetName($actions) | Should -Be 'Actions'
                 $icon.IsHitTestVisible | Should -BeFalse
@@ -247,6 +512,8 @@ Describe 'Evergreen Workbench WPF shell' {
                 foreach ($mode in 'Light', 'Dark') {
                     $window.ThemeMode = [System.Windows.ThemeMode]::$mode
                     $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    $actions.Style | Should -Be $window.TryFindResource('AccentButtonStyle')
+                    $download.Style | Should -Not -Be $window.TryFindResource('AccentButtonStyle')
                     $icon.Foreground | Should -Be $window.TryFindResource('TextFillColorSecondaryBrush')
                     $separator.Background | Should -Be $window.TryFindResource('SubtleFillColorSecondaryBrush')
                     if (-not [System.Windows.SystemParameters]::HighContrast) {
@@ -339,6 +606,7 @@ Describe 'Evergreen Workbench WPF shell' {
                 $window.Icon.UriSource.LocalPath | Should -Be $expectedPath
                 $window.Icon.PixelWidth | Should -BeGreaterThan 0
                 $window.Icon.PixelHeight | Should -BeGreaterThan 0
+                $window.FindName('WorkbenchTitleBar').Child | Should -Be $window.FindName('WorkbenchWindowTitle')
                 $window.WindowStartupLocation = 'Manual'
                 $window.Left = -10000
                 $window.Top = -10000
@@ -346,6 +614,9 @@ Describe 'Evergreen Workbench WPF shell' {
                 $handle = [System.Windows.Interop.WindowInteropHelper]::new($window).Handle
                 [EvergreenUI.WorkbenchCaptionTestNative]::SendMessage(
                     $handle, 0x007F, [IntPtr]::Zero, [IntPtr]::Zero
+                ) | Should -Not -Be ([IntPtr]::Zero)
+                [EvergreenUI.WorkbenchCaptionTestNative]::SendMessage(
+                    $handle, 0x007F, [IntPtr]::new(1), [IntPtr]::Zero
                 ) | Should -Not -Be ([IntPtr]::Zero)
             }
             finally {
@@ -514,7 +785,8 @@ Describe 'Evergreen Workbench WPF shell' {
                 $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
                 $window.UpdateLayout()
                 $window.FindName('PublishSelectedIntuneButton').Content | Should -Be 'Import for deployment...'
-                $window.FindName('PublishIntuneUpdateButton').Content | Should -Be 'Import update for existing installations...'
+                $window.FindName('PublishIntuneUpdateButton').Content.Children[1].Text |
+                    Should -Be 'Import update for existing installations...'
                 $window.FindName('IntuneComparisonListView').GetType().Name | Should -Be 'ListView'
             }
             finally {
@@ -941,7 +1213,7 @@ Describe 'Evergreen Workbench WPF shell' {
         }
     }
 
-    It 'right-aligns the download queue path and toggle with space above the table' {
+    It 'lays out the download queue toolbar and trims long paths above the table' {
         InModuleScope EvergreenUI {
             $window = Get-EwWorkbenchWindow
             try {
@@ -970,44 +1242,47 @@ Describe 'Evergreen Workbench WPF shell' {
                         foreach ($path in @('C:\Downloads', ('C:\' + ('Long folder name\' * 80)))) {
                             $state.Settings.OutputPath = $path
                             Show-EwWorkbenchDownloadTray -State $state
-                            $collapsedTopGap = $null
                             foreach ($expanded in $false, $true) {
                                 $state.DownloadTrayToggleButton.IsChecked = $expanded
                                 $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
                                 $window.UpdateLayout()
-                                $panel = $state.DownloadTrayPanel
+                                $panel = $state.AppsPanel
+                                $toolbar = $state.DownloadTrayQueueActionsRow
                                 $toggle = $state.DownloadTrayToggleButton
                                 $destination = $state.DownloadDestinationText
-                                $togglePosition = $toggle.TranslatePoint([System.Windows.Point]::new(0, 0), $panel)
                                 $pathPosition = $destination.TranslatePoint([System.Windows.Point]::new(0, 0), $panel)
+                                $toolbarPosition = $toolbar.TranslatePoint([System.Windows.Point]::new(0, 0), $panel)
                                 $toggle.IsVisible | Should -BeTrue
                                 $destination.IsVisible | Should -BeTrue
                                 $pathPosition.X | Should -BeGreaterOrEqual -0.5
                                 $destination.ActualWidth | Should -BeGreaterThan 0
-                                [Math]::Abs(($togglePosition.X + $toggle.ActualWidth) - $panel.ActualWidth) | Should -BeLessOrEqual 1
-                                [Math]::Abs(($pathPosition.X + $destination.ActualWidth + 12) - $togglePosition.X) | Should -BeLessOrEqual 1
-                                [Math]::Abs(($pathPosition.Y + $destination.ActualHeight / 2) - ($togglePosition.Y + $toggle.ActualHeight / 2)) | Should -BeLessOrEqual 1
+                                $destination.ActualWidth | Should -BeLessOrEqual 240
+                                [Math]::Abs(($toolbarPosition.X + $toolbar.ActualWidth) - $panel.ActualWidth) | Should -BeLessOrEqual 1
+                                $previous = $destination
+                                foreach ($control in @($state.ClearQueueButton, $state.ClearCompletedQueueButton, $state.DownloadTrayActionButton, $toggle)) {
+                                    $previousPosition = $previous.TranslatePoint([System.Windows.Point]::new(0, 0), $panel)
+                                    $position = $control.TranslatePoint([System.Windows.Point]::new(0, 0), $panel)
+                                    $centerDifference = ($position.Y + $control.ActualHeight / 2) - ($previousPosition.Y + $previous.ActualHeight / 2)
+                                    if ([Math]::Abs($centerDifference) -le 1) {
+                                        $position.X | Should -BeGreaterOrEqual ($previousPosition.X + $previous.ActualWidth - 1)
+                                    }
+                                    else {
+                                        $position.Y | Should -BeGreaterOrEqual ($previousPosition.Y + $previous.ActualHeight - 1)
+                                    }
+                                    $control.IsVisible | Should -BeTrue
+                                    $position.X | Should -BeGreaterOrEqual -0.5
+                                    ($position.X + $control.ActualWidth) | Should -BeLessOrEqual ($panel.ActualWidth + 1)
+                                    $previous = $control
+                                }
                                 $destination.Text | Should -BeExactly $path
                                 $destination.ToolTip | Should -BeExactly $path
                                 $destination.TextTrimming.ToString() | Should -Be 'CharacterEllipsis'
-                                $toggle.Content | Should -Match $(if ($expanded) { '^Hide queue' } else { '^Show queue' })
-                                $mainArea = $state.AppsListView.Parent
-                                $mainBottom = $mainArea.TranslatePoint([System.Windows.Point]::new(0, $mainArea.ActualHeight), $state.AppsPanel).Y
-                                $toggleTop = $toggle.TranslatePoint([System.Windows.Point]::new(0, 0), $state.AppsPanel).Y
-                                $topGap = $toggleTop - $mainBottom
-                                if (-not $expanded) {
-                                    $collapsedTopGap = $topGap
-                                }
-                                else {
-                                    [Math]::Abs($topGap - $collapsedTopGap) | Should -BeLessOrEqual 1
-                                }
-                                $topGap | Should -BeGreaterOrEqual 4
+                                $toggle.Content.Children[1].Text | Should -Match $(if ($expanded) { '^Hide queue' } else { '^Show queue' })
                                 if ($expanded) {
                                     $state.DownloadQueueListView.IsVisible | Should -BeTrue
                                     $tableTop = $state.DownloadQueueListView.TranslatePoint([System.Windows.Point]::new(0, 0), $panel).Y
-                                    $gap = $tableTop - ($togglePosition.Y + $toggle.ActualHeight)
-                                    $gap | Should -BeGreaterOrEqual 15
-                                    $gap | Should -BeLessOrEqual 17
+                                    $gap = $tableTop - ($toolbarPosition.Y + $toolbar.ActualHeight)
+                                    $gap | Should -BeGreaterOrEqual 4
                                 }
                                 else {
                                     $state.DownloadTrayContent.Visibility.ToString() | Should -Be 'Collapsed'
@@ -1112,7 +1387,9 @@ Describe 'Evergreen Workbench WPF shell' {
                         [PSCustomObject]@{ Version = '2'; Architecture = 'x86'; Channel = 'Preview'; Size = 84; URI = 'https://example.test/b.exe' }
                     )
                     Invoke-EwWorkbenchArtifactList -State $state -RebuildFilters
+                    $state.ClearArtifactFiltersButton.IsEnabled | Should -BeFalse
                     ($state.ArtifactFilterControls['Architecture'].CheckBoxes | Where-Object Tag -eq 'x64').IsChecked = $true
+                    $state.ClearArtifactFiltersButton.IsEnabled | Should -BeTrue
                     ($state.ArtifactFilterControls['Channel'].CheckBoxes | Where-Object Tag -eq 'Stable').IsChecked = $true
                     $sizeItem = $state.ShowArtifactColumnsButton.ContextMenu.Items | Where-Object Header -eq 'Size'
                     $sizeItem.IsChecked = $false
@@ -1139,6 +1416,7 @@ Describe 'Evergreen Workbench WPF shell' {
                     ($state.ArtifactsGrid.Columns | Where-Object Header -eq 'Size').Visibility.ToString() |
                         Should -Be 'Visible'
                     (Get-EwSetting).ArtifactHiddenColumns | Should -Be ''
+                    $state.ClearArtifactFiltersButton.IsEnabled | Should -BeFalse
 
                     $actions = $state.ArtifactActionsPanel.Children
                     $actions.IndexOf($state.ArtifactCountLabel) |
@@ -1151,6 +1429,51 @@ Describe 'Evergreen Workbench WPF shell' {
                         Should -Be ($actions.IndexOf($state.ArtifactExportSeparator) + 1)
                     $state.ArtifactExportSeparator.Width | Should -Be 1
                     $state.ArtifactExportSeparator.Height | Should -Be 20
+                }
+                finally { $window.Close() }
+            }
+        }
+
+        It 'enables clear only for current filters or hidden columns across app changes' {
+            InModuleScope EvergreenUI {
+                $window = Get-EwWorkbenchWindow
+                try {
+                    $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                    $state.ClearArtifactFiltersButton.IsEnabled | Should -BeFalse
+                    $state.AllArtifacts = @(
+                        [PSCustomObject]@{ Version = '1'; Architecture = 'x64'; Size = 42; URI = 'https://example.test/a.exe' }
+                        [PSCustomObject]@{ Version = '2'; Architecture = 'x86'; Size = 84; URI = 'https://example.test/b.exe' }
+                    )
+                    Invoke-EwWorkbenchArtifactList -State $state -RebuildFilters
+                    $filter = $state.ArtifactFilterControls['Architecture'].CheckBoxes | Where-Object Tag -eq 'x64'
+                    $size = $state.ShowArtifactColumnsButton.ContextMenu.Items | Where-Object Header -eq 'Size'
+                    $filter.IsChecked = $true
+                    $state.ClearArtifactFiltersButton.IsEnabled | Should -BeTrue
+                    $filter.IsChecked = $false
+                    $state.ClearArtifactFiltersButton.IsEnabled | Should -BeFalse
+                    $size.IsChecked = $false
+                    $size.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.MenuItem]::ClickEvent))
+                    $state.ClearArtifactFiltersButton.IsEnabled | Should -BeTrue
+                    $filter.IsChecked = $true
+                    $size.IsChecked = $true
+                    $size.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.MenuItem]::ClickEvent))
+                    $state.ClearArtifactFiltersButton.IsEnabled | Should -BeTrue
+                    $filter.IsChecked = $false
+                    $state.ClearArtifactFiltersButton.IsEnabled | Should -BeFalse
+
+                    $size.IsChecked = $false
+                    $size.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.MenuItem]::ClickEvent))
+                    $filter.IsChecked = $true
+                    Mock Invoke-EwWorkbenchJob {}
+                    $state.AppsListView.ItemsSource = @([PSCustomObject]@{ Name = 'Other'; FriendlyName = 'Other app' })
+                    $state.AppsListView.SelectedIndex = 0
+                    $state.ClearArtifactFiltersButton.IsEnabled | Should -BeFalse
+                    $state.AllArtifacts = @([PSCustomObject]@{ Version = '3'; Size = 12; URI = 'https://example.test/c.exe' })
+                    Invoke-EwWorkbenchArtifactList -State $state -RebuildFilters
+                    $state.ClearArtifactFiltersButton.IsEnabled | Should -BeTrue
+                    $state.AllArtifacts = @([PSCustomObject]@{ Version = '4'; Publisher = 'Example' })
+                    Invoke-EwWorkbenchArtifactList -State $state -RebuildFilters
+                    $state.ClearArtifactFiltersButton.IsEnabled | Should -BeFalse
                 }
                 finally { $window.Close() }
             }
@@ -1907,11 +2230,13 @@ Describe 'Evergreen Workbench WPF shell' {
                 $window.Left = -10000
                 $window.Top = -10000
                 $buttons = @(
-                    $state.ClearCompletedQueueButton
                     $state.ChangeDownloadPathButton
-                    $state.DownloadTrayActionButton
-                    $state.QueueDownloadButton
                     $state.DownloadNowButton
+                    $state.QueueDownloadButton
+                    $state.ClearQueueButton
+                    $state.ClearCompletedQueueButton
+                    $state.DownloadTrayActionButton
+                    $state.DownloadTrayToggleButton
                 )
                 foreach ($button in $buttons) {
                     $button.FontSize = $FontSize
@@ -1926,28 +2251,13 @@ Describe 'Evergreen Workbench WPF shell' {
                 $state.ArtifactsGrid.SelectedItem = $artifact
                 $window.Show()
                 $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
-
-                $queueSeparator = $window.FindName('QueueActionsSeparator')
-                $artifactSeparator = $window.FindName('ArtifactActionsSeparator')
-                $queueSeparator | Should -BeOfType ([System.Windows.Controls.Border])
-                $artifactSeparator | Should -BeOfType ([System.Windows.Controls.Border])
-                $queueSeparator.Background | Should -Not -BeNullOrEmpty
-                $artifactSeparator.Background | Should -Not -BeNullOrEmpty
-                $elements = @(
-                    $buttons[0]
-                    $queueSeparator
-                    $buttons[1]
-                    $buttons[2]
-                    $artifactSeparator
-                    $buttons[3]
-                    $buttons[4]
-                )
-
                 foreach ($phase in 'Empty', 'Collapsed', 'Expanded', 'Downloading') {
                     switch ($phase) {
                         'Empty' {
                             $state.DownloadTrayPanel.Visibility.ToString() | Should -Be 'Collapsed'
+                            $state.DownloadTrayQueueActionsRow.Visibility.ToString() | Should -Be 'Collapsed'
                             $state.ClearCompletedQueueButton.IsEnabled | Should -BeFalse
+                            $state.ClearQueueButton.IsEnabled | Should -BeFalse
                             $state.DownloadTrayActionButton.IsEnabled | Should -BeFalse
                             $state.QueueDownloadButton.IsEnabled | Should -BeTrue
                             $state.DownloadNowButton.IsEnabled | Should -BeTrue
@@ -1964,8 +2274,11 @@ Describe 'Evergreen Workbench WPF shell' {
                                         SavedPath = ''
                                     })
                             }
+                            Invoke-EwWorkbenchBusyState -State $state -IsBusy $false
+                            $state.DownloadTrayQueueActionsRow.Visibility.ToString() | Should -Be 'Visible'
                             $state.DownloadTrayContent.Visibility.ToString() | Should -Be 'Collapsed'
                             $state.ClearCompletedQueueButton.IsEnabled | Should -BeTrue
+                            $state.ClearQueueButton.IsEnabled | Should -BeTrue
                             $state.DownloadTrayActionButton.IsEnabled | Should -BeTrue
                         }
                         'Expanded' {
@@ -1976,14 +2289,43 @@ Describe 'Evergreen Workbench WPF shell' {
                             $state.ActiveJobId = 'running'
                             $state.ActiveJobKind = 'Downloads'
                             Invoke-EwWorkbenchBusyState -State $state -IsBusy $true
-                            $state.DownloadTrayActionButton.Content | Should -Be 'Stop'
+                            $state.DownloadTrayActionLabel.Text | Should -Be 'Download queue'
                             $state.DownloadTrayActionButton.IsEnabled | Should -BeTrue
+                            $state.ClearQueueButton.IsEnabled | Should -BeFalse
                             $state.QueueDownloadButton.IsEnabled | Should -BeFalse
                             $state.DownloadNowButton.IsEnabled | Should -BeFalse
                         }
                     }
+                    $elements = @(
+                        $buttons[0]
+                        $buttons[1]
+                        $buttons[2]
+                    )
+                    if ($phase -ne 'Empty') {
+                        $elements += @(
+                            $buttons[3]
+                            $buttons[4]
+                            $buttons[5]
+                            $buttons[6]
+                        )
+                    }
                     $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
                     $window.UpdateLayout()
+                    if ($phase -ne 'Empty') {
+                        $destinationPosition = $state.DownloadDestinationText.TranslatePoint(
+                            [System.Windows.Point]::new(0, 0),
+                            $state.AppsPanel
+                        )
+                        $clearQueuePosition = $state.ClearQueueButton.TranslatePoint(
+                            [System.Windows.Point]::new(0, 0),
+                            $state.AppsPanel
+                        )
+                        [Math]::Round(
+                            $destinationPosition.X + $state.DownloadDestinationText.ActualWidth -
+                            $clearQueuePosition.X,
+                            1
+                        ) | Should -BeLessOrEqual 0
+                    }
                     $previousRight = 0
                     $previousBottom = 0
                     $center = $null
@@ -1994,7 +2336,7 @@ Describe 'Evergreen Workbench WPF shell' {
                         $position = $element.TranslatePoint([System.Windows.Point]::new(0, 0), $state.AppsPanel)
                         $elementCenter = $position.Y + ($element.ActualHeight / 2)
                         if ($null -ne $center -and $elementCenter -gt ($center + 1)) {
-                            [Math]::Round($position.Y - $previousBottom, 1) | Should -BeGreaterOrEqual 0
+                            [Math]::Round($position.Y - $previousBottom, 1) | Should -BeGreaterOrEqual -0.5
                             $previousRight = 0
                             $previousBottom = 0
                             $center = $null
@@ -2012,21 +2354,35 @@ Describe 'Evergreen Workbench WPF shell' {
                         }
                         [Math]::Abs($elementCenter - $center) | Should -BeLessOrEqual 1
                         if ($element -is [System.Windows.Controls.Button]) {
-                            $text = [System.Windows.Controls.TextBlock]::new()
-                            $text.Text = $element.Content
-                            $text.FontFamily = $element.FontFamily
-                            $text.FontSize = $element.FontSize
-                            $text.FontWeight = $element.FontWeight
-                            $text.Measure([System.Windows.Size]::new([double]::PositiveInfinity, [double]::PositiveInfinity))
-                            $element.ActualHeight | Should -BeGreaterOrEqual ($text.DesiredSize.Height + $element.Padding.Top + $element.Padding.Bottom)
-                            $element.ActualWidth | Should -BeGreaterOrEqual ($text.DesiredSize.Width + $element.Padding.Left + $element.Padding.Right)
+                            $availableSize = [System.Windows.Size]::new([double]::PositiveInfinity, [double]::PositiveInfinity)
+                            if ($element.Content -is [System.Windows.UIElement]) {
+                                $element.Content.Measure($availableSize)
+                                $contentSize = $element.Content.DesiredSize
+                            }
+                            else {
+                                $text = [System.Windows.Controls.TextBlock]::new()
+                                $text.Text = $element.Content
+                                $text.FontFamily = $element.FontFamily
+                                $text.FontSize = $element.FontSize
+                                $text.FontWeight = $element.FontWeight
+                                $text.Measure($availableSize)
+                                $contentSize = $text.DesiredSize
+                            }
+                            $element.ActualHeight | Should -BeGreaterOrEqual ($contentSize.Height + $element.Padding.Top + $element.Padding.Bottom)
+                            $element.ActualWidth | Should -BeGreaterOrEqual ($contentSize.Width + $element.Padding.Left + $element.Padding.Right)
                         }
                     }
                     if ($WindowWidth -eq 960 -and $FontSize -ge 24) {
-                        $rows | Should -BeGreaterThan 1 -Because 'large action labels must wrap rather than overflow'
+                        if ($phase -eq 'Empty') {
+                            $rows | Should -BeGreaterThan 0
+                        }
+                        else {
+                            $rows | Should -BeGreaterThan 1 -Because 'large action labels must wrap rather than overflow'
+                        }
                     }
                     if ($FontSize -eq 12) {
-                        $rows | Should -Be 1 -Because 'the normal-size actions fit on one row'
+                        $expectedRows = if ($phase -eq 'Empty') { 1 } else { 2 }
+                        $rows | Should -Be $expectedRows -Because 'the requested action groups use the applicable rows'
                     }
 
                     if ($phase -eq 'Collapsed') {
@@ -2066,7 +2422,7 @@ Describe 'Evergreen Workbench WPF shell' {
                     [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
                 )
                 $state.ChangeDownloadPathButton.RaiseEvent($click)
-                $state.ChangeDownloadPathButton.Content | Should -Be 'Change destination'
+                $state.ChangeDownloadPathButton.Content.Children[1].Text | Should -Be 'Change destination'
                 $state.NavApps.IsChecked | Should -BeTrue
                 $state.NavSettings.IsChecked | Should -BeFalse
                 $opened.Value | Should -BeTrue
@@ -2534,6 +2890,11 @@ Describe 'Evergreen Workbench WPF shell' {
                 $window.Width = 960
                 $window.Show()
                 $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                $brand = $window.FindName('NavigationBrand')
+                $brand | Should -Not -BeNullOrEmpty
+                $brand.IsVisible | Should -BeFalse
+                $brandLogo = $window.FindName('NavigationBrandLogo')
+                $brandLogo.IsVisible | Should -BeFalse
                 $window.FindName('NavigationColumn').ActualWidth | Should -Be 64
                 foreach ($name in @('NavApps', 'NavLibrary', 'NavPackages', 'NavIntune', 'NavNerdio', 'NavSettings', 'NavAbout')) {
                     $button = $window.FindName($name)
@@ -2551,6 +2912,20 @@ Describe 'Evergreen Workbench WPF shell' {
 
                 $window.Width = 1700
                 $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                $brand.IsVisible | Should -BeTrue
+                $brandLogo.IsVisible | Should -BeTrue
+                $brandLogo.Source | Should -Be $window.Icon
+                $brandText = $window.FindName('NavigationBrandText')
+                ($brandText.Children.Text -join ' ') | Should -Be 'Evergreen Workbench'
+                $logoRight = $brandLogo.PointToScreen([System.Windows.Point]::new($brandLogo.ActualWidth, 0)).X
+                $headingLeft = $brandText.PointToScreen([System.Windows.Point]::new(0, 0)).X
+                $logoRight | Should -BeLessThan $headingLeft
+                $headingRight = $brandText.PointToScreen([System.Windows.Point]::new($brandText.ActualWidth, 0)).X
+                $pane = $window.FindName('NavigationPane')
+                $headingRight | Should -BeLessOrEqual $pane.PointToScreen([System.Windows.Point]::new($pane.ActualWidth, 0)).X
+                $brandBottom = $brand.PointToScreen([System.Windows.Point]::new(0, $brand.ActualHeight)).Y
+                $appsTop = $window.FindName('NavApps').PointToScreen([System.Windows.Point]::new(0, 0)).Y
+                $brandBottom | Should -BeLessOrEqual $appsTop
                 $window.FindName('NavigationColumn').ActualWidth | Should -Be 200
                 foreach ($name in @('NavApps', 'NavLibrary', 'NavPackages', 'NavIntune', 'NavNerdio', 'NavSettings', 'NavAbout')) {
                     $button = $window.FindName($name)
@@ -2722,7 +3097,7 @@ Describe 'Evergreen Workbench WPF shell' {
         }
     }
 
-    It 'retains native chrome with a themed solid caption and Mica body across theme changes' {
+    It 'extends Mica through the title bar while retaining native chrome across theme changes' {
         InModuleScope EvergreenUI {
             $window = Get-EwWorkbenchWindow
             $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
@@ -2743,9 +3118,14 @@ Describe 'Evergreen Workbench WPF shell' {
                 foreach ($mode in 'Light', 'Dark', 'Light', 'System') {
                     $state.ThemeCombo.SelectedItem = $mode
                     $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
-                    $window.FindName('WorkbenchTitleBar') | Should -BeNullOrEmpty
+                    $titleBar = $window.FindName('WorkbenchTitleBar')
+                    $titleBar | Should -Not -BeNullOrEmpty
+                    $titleBar.Background.Color.A | Should -Be 0
                     $window.WindowStyle | Should -Be ([System.Windows.WindowStyle]::SingleBorderWindow)
-                    [System.Windows.Shell.WindowChrome]::GetWindowChrome($window) | Should -BeNullOrEmpty
+                    $chrome = [System.Windows.Shell.WindowChrome]::GetWindowChrome($window)
+                    $chrome | Should -Not -BeNullOrEmpty
+                    $chrome.CaptionHeight | Should -Be 40
+                    $chrome.GlassFrameThickness | Should -Be ([System.Windows.Thickness]::new(-1))
                     $window.AllowsTransparency | Should -BeFalse
                     $window.Background.Color.A | Should -Be 0
                     $handle = [System.Windows.Interop.WindowInteropHelper]::new($window).Handle
@@ -2759,17 +3139,79 @@ Describe 'Evergreen Workbench WPF shell' {
                     [EvergreenUI.WorkbenchChromeInterop]::DwmGetWindowAttribute($handle, 1, [ref]$renderingEnabled, 4) |
                         Should -Be 0
                     $renderingEnabled | Should -Be 1
-                    foreach ($captionAttribute in 35, 36) {
-                        $brush = if ($captionAttribute -eq 35) {
-                            $window.TryFindResource('ApplicationBackgroundBrush')
-                        }
-                        else { $window.Foreground }
-                        $color = $brush.Color
-                        $expected = [int]$color.R -bor ([int]$color.G -shl 8) -bor ([int]$color.B -shl 16)
-                        Should -Invoke Invoke-EwWorkbenchDwmAttribute -ParameterFilter {
-                            $Attribute -eq $captionAttribute -and $Value -eq $expected
-                        }
+                    Should -Invoke Invoke-EwWorkbenchDwmAttribute -ParameterFilter {
+                        $Attribute -eq 35 -and $Value -eq -2
                     }
+                    $color = $window.Foreground.Color
+                    $textColor = [int]$color.R -bor ([int]$color.G -shl 8) -bor ([int]$color.B -shl 16)
+                    Should -Invoke Invoke-EwWorkbenchDwmAttribute -ParameterFilter {
+                        $Attribute -eq 36 -and $Value -eq $textColor
+                    }
+                }
+            }
+            finally {
+                $window.Close()
+            }
+        }
+    }
+
+    It 'renders a continuous Mica title bar in <Mode> mode when <WindowState>' -ForEach @(
+        @{ Mode = 'Light'; WindowState = 'Normal' }
+        @{ Mode = 'Light'; WindowState = 'Maximized' }
+        @{ Mode = 'Dark'; WindowState = 'Normal' }
+        @{ Mode = 'Dark'; WindowState = 'Maximized' }
+    ) -Skip:$isGitHubRunner {
+        InModuleScope EvergreenUI -Parameters @{ Mode = $Mode; WindowState = $WindowState } {
+            Add-Type -AssemblyName System.Drawing.Common -ErrorAction Stop
+            $window = Get-EwWorkbenchWindow
+            try {
+                $window.ShowInTaskbar = $false
+                $window.ThemeMode = [System.Windows.ThemeMode]::$Mode
+                $window.WindowState = [System.Windows.WindowState]::$WindowState
+                $window.Show()
+                $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                if (-not (Test-EwWorkbenchMicaAvailable -Window $window)) {
+                    Set-ItResult -Skipped -Because 'WPF Mica is unavailable under the current Windows policies.'
+                }
+                if (-not $window.Activate()) {
+                    Set-ItResult -Skipped -Because 'The interactive desktop did not activate the test window.'
+                }
+                $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                [EvergreenUI.WorkbenchCaptionTestNative]::DwmFlush() | Should -Be 0
+
+                $titleBar = $window.FindName('WorkbenchTitleBar')
+                $upper = $titleBar.PointToScreen([System.Windows.Point]::new(300, 10))
+                $lower = $titleBar.PointToScreen([System.Windows.Point]::new(300, 34))
+                $sampleOffset = [int]($lower.Y - $upper.Y)
+                $bitmap = [System.Drawing.Bitmap]::new(5, $sampleOffset + 5)
+                $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+                try {
+                    $deadline = [DateTime]::UtcNow.AddSeconds(3)
+                    do {
+                        $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                        [EvergreenUI.WorkbenchCaptionTestNative]::DwmFlush() | Should -Be 0
+                        $graphics.CopyFromScreen([int]$upper.X, [int]$upper.Y, 0, 0, $bitmap.Size)
+                        $difference = 0
+                        foreach ($x in 0..4) {
+                            foreach ($y in 0..4) {
+                                $top = $bitmap.GetPixel($x, $y)
+                                $bottom = $bitmap.GetPixel($x, $y + $sampleOffset)
+                                $difference += [Math]::Abs([int]$top.R - $bottom.R)
+                                $difference += [Math]::Abs([int]$top.G - $bottom.G)
+                                $difference += [Math]::Abs([int]$top.B - $bottom.B)
+                            }
+                        }
+                        if ($difference / 75 -lt 16 -and $top.R + $top.G + $top.B -gt 0) { break }
+                        Start-Sleep -Milliseconds 50
+                    } while ([DateTime]::UtcNow -lt $deadline)
+                    ($difference / 75) | Should -BeLessThan 16 -Because (
+                        'the native caption fill must not cover the WPF Mica backdrop with an accent or solid color'
+                    )
+                    $top.R + $top.G + $top.B | Should -BeGreaterThan 0 -Because 'the backdrop must not render as black'
+                }
+                finally {
+                    $graphics.Dispose()
+                    $bitmap.Dispose()
                 }
             }
             finally {
@@ -2793,9 +3235,9 @@ Describe 'Evergreen Workbench WPF shell' {
                     [EvergreenUI.WorkbenchChromeInterop]::DwmSetWindowAttribute($Handle, $Attribute, [ref]$nativeValue, 4)
                 }
                 Set-EwWorkbenchTitleBar -Window $window
-                $window.FindName('WorkbenchTitleBar') | Should -BeNullOrEmpty
+                $window.FindName('WorkbenchTitleBar') | Should -Not -BeNullOrEmpty
                 $window.WindowStyle | Should -Be ([System.Windows.WindowStyle]::SingleBorderWindow)
-                [System.Windows.Shell.WindowChrome]::GetWindowChrome($window) | Should -BeNullOrEmpty
+                [System.Windows.Shell.WindowChrome]::GetWindowChrome($window) | Should -Not -BeNullOrEmpty
                 $handle = [System.Windows.Interop.WindowInteropHelper]::new($window).Handle
                 $renderingEnabled = 0
                 [EvergreenUI.WorkbenchChromeInterop]::DwmGetWindowAttribute($handle, 1, [ref]$renderingEnabled, 4) |
@@ -2805,6 +3247,8 @@ Describe 'Evergreen Workbench WPF shell' {
                     $window.ThemeMode = [System.Windows.ThemeMode]::$mode
                     Set-EwWorkbenchTitleBar -Window $window
                     $window.Background.Color | Should -Be $window.TryFindResource('ApplicationBackgroundBrush').Color
+                    $window.FindName('WorkbenchTitleBar').Background.Color |
+                        Should -Be $window.TryFindResource('ApplicationBackgroundBrush').Color
                     $color = $window.Background.Color
                     $captionColor = [int]$color.R -bor ([int]$color.G -shl 8) -bor ([int]$color.B -shl 16)
                     $color = $window.Foreground.Color
@@ -2821,6 +3265,47 @@ Describe 'Evergreen Workbench WPF shell' {
                 Set-EwWorkbenchTitleBar -Window $window
                 $window.WindowStyle | Should -Be ([System.Windows.WindowStyle]::SingleBorderWindow)
                 $window.Background.Color.A | Should -Be 0
+                $window.FindName('WorkbenchTitleBar').Background.Color.A | Should -Be 0
+            }
+            finally {
+                $window.Close()
+            }
+        }
+    }
+
+    It 'uses a solid themed caption when Windows rejects Mica caption fill suppression and can recover' {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $window.Show()
+                $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                if (-not (Test-EwWorkbenchMicaAvailable -Window $window)) {
+                    Set-ItResult -Skipped -Because 'WPF Mica is unavailable under the current Windows policies.'
+                }
+                $script:rejectCaptionSuppression = $true
+                Mock Invoke-EwWorkbenchDwmAttribute {
+                    $nativeValue = $Value
+                    $result = [EvergreenUI.WorkbenchChromeInterop]::DwmSetWindowAttribute($Handle, $Attribute, [ref]$nativeValue, 4)
+                    $result | Should -Be 0
+                    return $result
+                }
+                Mock Invoke-EwWorkbenchDwmAttribute { -1 } -ParameterFilter {
+                    $Attribute -eq 35 -and $Value -eq -2 -and $script:rejectCaptionSuppression
+                }
+
+                Set-EwWorkbenchTitleBar -Window $window
+
+                $titleBar = $window.FindName('WorkbenchTitleBar')
+                $titleBar.Background.Color | Should -Be $window.TryFindResource('ApplicationBackgroundBrush').Color
+                $window.Background.Color.A | Should -Be 0
+                $color = $titleBar.Background.Color
+                $expectedColor = [int]$color.R -bor ([int]$color.G -shl 8) -bor ([int]$color.B -shl 16)
+                Should -Invoke Invoke-EwWorkbenchDwmAttribute -Exactly 1 -ParameterFilter {
+                    $Attribute -eq 35 -and $Value -eq $expectedColor
+                }
+                $script:rejectCaptionSuppression = $false
+                Set-EwWorkbenchTitleBar -Window $window
+                $titleBar.Background.Color.A | Should -Be 0
             }
             finally {
                 $window.Close()
@@ -2847,6 +3332,8 @@ Describe 'Evergreen Workbench WPF shell' {
                 Should -Invoke Invoke-EwWorkbenchDwmAttribute -ParameterFilter {
                     $Attribute -eq 35 -and $Value -eq 0x00FFF8F0
                 }
+                $window.FindName('WorkbenchTitleBar').Background.Color |
+                    Should -Be ([System.Windows.Media.Brushes]::AliceBlue.Color)
             }
             finally {
                 $window.Close()
@@ -2876,16 +3363,19 @@ Describe 'Evergreen Workbench WPF shell' {
 
                 Set-EwWorkbenchTitleBar -Window $window
 
-                $window.FindName('WorkbenchTitleBar') | Should -BeNullOrEmpty
+                $window.FindName('WorkbenchTitleBar') | Should -Not -BeNullOrEmpty
                 $window.WindowStyle | Should -Be ([System.Windows.WindowStyle]::SingleBorderWindow)
-                [System.Windows.Shell.WindowChrome]::GetWindowChrome($window) | Should -BeNullOrEmpty
+                [System.Windows.Shell.WindowChrome]::GetWindowChrome($window) | Should -Not -BeNullOrEmpty
                 $window.Background.Color.A | Should -Be 0
+                $window.FindName('WorkbenchTitleBar').Background.Color.A |
+                    Should -Be $(if ($FailureAttribute -eq 35) { 255 } else { 0 })
                 $handle = [System.Windows.Interop.WindowInteropHelper]::new($window).Handle
                 $renderingEnabled = 0
                 [EvergreenUI.WorkbenchChromeInterop]::DwmGetWindowAttribute($handle, 1, [ref]$renderingEnabled, 4) |
                     Should -Be 0
                 $renderingEnabled | Should -Be 1
-                Should -Invoke Invoke-EwWorkbenchDwmAttribute -Exactly 1 -ParameterFilter {
+                $expectedAttempts = if ($FailureAttribute -eq 35) { 2 } else { 1 }
+                Should -Invoke Invoke-EwWorkbenchDwmAttribute -Exactly $expectedAttempts -ParameterFilter {
                     $Attribute -eq $FailureAttribute
                 }
                 Should -Invoke Invoke-EwWorkbenchDwmAttribute -Exactly 0 -ParameterFilter {
@@ -2904,6 +3394,7 @@ Describe 'Evergreen Workbench WPF shell' {
             try {
                 $window.Show()
                 $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                Mock Test-EwWorkbenchMicaAvailable { $false }
                 Mock Invoke-EwWorkbenchDwmAttribute {
                     $nativeValue = $Value
                     [EvergreenUI.WorkbenchChromeInterop]::DwmSetWindowAttribute($Handle, $Attribute, [ref]$nativeValue, 4)
@@ -2948,9 +3439,11 @@ Describe 'Evergreen Workbench WPF shell' {
 
                 Set-EwWorkbenchTitleBar -Window $window -HighContrast $true
 
-                $window.FindName('WorkbenchTitleBar') | Should -BeNullOrEmpty
+                $window.FindName('WorkbenchTitleBar') | Should -Not -BeNullOrEmpty
                 $window.WindowStyle | Should -Be ([System.Windows.WindowStyle]::SingleBorderWindow)
                 $window.Background.Color | Should -Be $window.TryFindResource('ApplicationBackgroundBrush').Color
+                $window.FindName('WorkbenchTitleBar').Background.Color |
+                    Should -Be $window.TryFindResource('ApplicationBackgroundBrush').Color
                 Should -Invoke Invoke-EwWorkbenchDwmAttribute -Exactly 1 -ParameterFilter {
                     $Attribute -eq 35 -and $Value -eq -1
                 }
@@ -2977,7 +3470,8 @@ Import-Module -Name '$modulePath' -Force
         `$window.Show()
         `$window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
         if (`$window.WindowStyle -ne 'SingleBorderWindow' -or
-            `$window.Background.Color -ne `$window.TryFindResource('ApplicationBackgroundBrush').Color) {
+            `$window.Background.Color -ne `$window.TryFindResource('ApplicationBackgroundBrush').Color -or
+            `$window.FindName('WorkbenchTitleBar').Background.Color -ne `$window.TryFindResource('ApplicationBackgroundBrush').Color) {
             throw 'The disabled-backdrop policy did not retain the native opaque window.'
         }
     }
@@ -3010,8 +3504,10 @@ Import-Module -Name '$modulePath' -Force
                     ).ToInt64()
                 }.GetNewClosure()
                 $frame = [EvergreenUI.WorkbenchCaptionTestNative]::GetFrameBounds($handle)
-                $contentTop = $window.FindName('WorkbenchRoot').PointToScreen([System.Windows.Point]::new(0, 0)).Y
-                & $getHit -X ($frame[0] + 200) -Y (($frame[1] + $contentTop) / 2) | Should -Be 2
+                $titleBarPoint = $window.FindName('WorkbenchTitleBar').PointToScreen(
+                    [System.Windows.Point]::new(200, 20)
+                )
+                & $getHit -X $titleBarPoint.X -Y $titleBarPoint.Y | Should -Be 2
                 & $getHit -X ($frame[0] + 200) -Y ($frame[1] + 1) | Should -Be 12
             }
             finally {
@@ -3241,6 +3737,415 @@ Import-Module -Name '$modulePath' -Force
         }
     }
 
+    Context 'Apps Library registration' {
+        BeforeEach {
+            $script:registrationRoot = Join-Path -Path $TestDrive -ChildPath ([guid]::NewGuid().ToString('N'))
+            $null = New-Item -Path $registrationRoot -ItemType Directory -Force
+            @{ Applications = @() } | ConvertTo-Json |
+                Set-Content -LiteralPath (Join-Path -Path $registrationRoot -ChildPath 'EvergreenLibrary.json')
+        }
+
+        It 'places Add to library before the destination action and gates it on valid filtered results, not selected rows' {
+            InModuleScope EvergreenUI -Parameters @{ Root = $registrationRoot } {
+                $window = Get-EwWorkbenchWindow
+                try {
+                    $settings = Get-EwSetting
+                    $settings.LibraryPath = $Root
+                    $state = Get-EwWorkbenchState -Window $window -Settings $settings
+                    $state.CurrentApp = [PSCustomObject]@{ Name = 'Example' }
+                    $state.AllArtifacts = @([PSCustomObject]@{ Architecture = 'x64'; Type = 'msi' })
+                    Invoke-EwWorkbenchArtifactList -State $state -RebuildFilters
+                    $state.AddToLibraryButton.IsEnabled | Should -BeFalse
+                    $state.AddToLibraryButton.ToolTip | Should -Match 'at least one'
+                    $state.ArtifactFilterControls.Architecture.CheckBoxes[0].IsChecked = $true
+                    $state.AddToLibraryButton.IsEnabled | Should -BeTrue
+                    $state.ArtifactsGrid.SelectedItems | Should -HaveCount 0
+                    $state.LibraryRegistrationDestinationText.Text | Should -Match ([regex]::Escape($Root))
+                    $siblings = $state.AddToLibraryButton.Parent.Children
+                    $index = $siblings.IndexOf($state.AddToLibraryButton)
+                    $siblings[$index + 1] | Should -Be $window.FindName('LibraryRegistrationSeparator')
+                    $siblings[$index + 2] | Should -Be $state.ChangeDownloadPathButton
+
+                    $state.ArtifactsGrid.ItemsSource = @()
+                    Invoke-EwWorkbenchLibraryRegistrationState -State $state
+                    $state.AddToLibraryButton.IsEnabled | Should -BeFalse
+                    $state.ArtifactsGrid.ItemsSource = $state.AllArtifacts
+                    $state.AppsDisplayStale = $true
+                    Invoke-EwWorkbenchLibraryRegistrationState -State $state
+                    $state.AddToLibraryButton.IsEnabled | Should -BeFalse
+                    $state.AppsDisplayStale = $false
+                    $window.Show()
+                    $window.Dispatcher.Invoke([action]{}, [Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    $state.LibraryPathBox.Text = Join-Path -Path $Root -ChildPath 'missing'
+                    $state.AddToLibraryButton.IsEnabled | Should -BeFalse
+                    $state.LibraryPathBox.Text = $Root
+                    $state.AddToLibraryButton.IsEnabled | Should -BeTrue
+                    $state.ActiveJobId = [guid]::NewGuid()
+                    Invoke-EwWorkbenchLibraryRegistrationState -State $state
+                    $state.AddToLibraryButton.IsEnabled | Should -BeFalse
+                }
+                finally { $window.Close() }
+            }
+        }
+
+        It 'saves through a real worker and immediately displays the pending registration without leaving Apps' {
+            InModuleScope EvergreenUI -Parameters @{ Root = $registrationRoot } {
+                $window = Get-EwWorkbenchWindow
+                $state = $null
+                try {
+                    $settings = Get-EwSetting
+                    $settings.LibraryPath = $Root
+                    $settings.StartupView = 'Apps'
+                    $state = Get-EwWorkbenchState -Window $window -Settings $settings
+                    $state.CurrentApp = [PSCustomObject]@{ Name = 'Example' }
+                    $state.AllArtifacts = @([PSCustomObject]@{ Architecture = 'x64'; Type = 'msi' })
+                    Invoke-EwWorkbenchArtifactList -State $state -RebuildFilters
+                    $state.ArtifactFilterControls.Architecture.CheckBoxes[0].IsChecked = $true
+                    $state.AddToLibraryButton.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
+                    $state.ActiveJobKind | Should -Be LibraryRegistration
+                    $closingArgs = [ComponentModel.CancelEventArgs]::new()
+                    Invoke-EwWorkbenchClosingGuard -State $state -ClosingArgs $closingArgs
+                    $closingArgs.Cancel | Should -BeTrue
+                    $state.AddToLibraryButton.IsEnabled | Should -BeFalse
+                    $state.ArtifactFiltersPanel.IsEnabled | Should -BeFalse
+                    $deadline = [DateTime]::UtcNow.AddSeconds(30)
+                    do {
+                        Start-Sleep -Milliseconds 50
+                        Invoke-EwWorkbenchJobMonitor -State $state
+                    } while ($null -ne $state.ActiveJobId -and [DateTime]::UtcNow -lt $deadline)
+                    $state.ActiveJobId | Should -BeNullOrEmpty
+                    $closingArgs = [ComponentModel.CancelEventArgs]::new()
+                    Invoke-EwWorkbenchClosingGuard -State $state -ClosingArgs $closingArgs
+                    $closingArgs.Cancel | Should -BeFalse
+                    $state.StatusLabel.Text | Should -Match 'none were downloaded'
+                    $state.LibraryListView.ItemsSource | Should -HaveCount 1
+                    $state.LibraryListView.SelectedItem.Name | Should -Be Example
+                    $state.LibraryListView.SelectedItem.Status | Should -Be 'Awaiting library update'
+                    $state.LibraryListView.SelectedItem.VersionCount | Should -Be 0
+                    $state.RemoveLibraryAppButton.IsEnabled | Should -BeTrue
+                    $state.NavApps.IsChecked | Should -BeTrue
+                    Join-Path -Path $Root -ChildPath 'Example' | Should -Not -Exist
+                }
+                finally {
+                    if ($null -ne $state -and $null -ne $state.ActiveJobId) {
+                        $null = Stop-EwJob -Id $state.ActiveJobId -Confirm:$false
+                        Remove-EwJob -Id $state.ActiveJobId -Confirm:$false
+                    }
+                    $window.Close()
+                }
+            }
+
+        }
+
+        It 'adds a named variant through real workers and preserves an occupied name for correction' {
+            InModuleScope EvergreenUI -Parameters @{ Root = $registrationRoot } {
+                Add-EwLibraryApp -Path $Root -Name Example -Filter @{ Architecture = 'x64' } | Out-Null
+                $original = (Get-Content -LiteralPath (Join-Path -Path $Root -ChildPath 'EvergreenLibrary.json') -Raw | ConvertFrom-Json).Applications[0].Filter
+                $script:variantChoiceCount = 0
+                Mock Show-EwWorkbenchLibraryRegistrationDialog {
+                    $script:variantChoiceCount++
+                    [PSCustomObject]@{
+                        Action = 'Add'
+                        RegistrationName = if ($script:variantChoiceCount -eq 1) { 'example' } else { 'ExampleArm' }
+                    }
+                }
+                $window = Get-EwWorkbenchWindow
+                $state = $null
+                try {
+                    $settings = Get-EwSetting
+                    $settings.LibraryPath = $Root
+                    $state = Get-EwWorkbenchState -Window $window -Settings $settings
+                    $state.CurrentApp = [PSCustomObject]@{ Name = 'Example' }
+                    $state.AllArtifacts = @([PSCustomObject]@{ Architecture = 'arm64' })
+                    Invoke-EwWorkbenchArtifactList -State $state -RebuildFilters
+                    $state.ArtifactFilterControls.Architecture.CheckBoxes[0].IsChecked = $true
+                    Invoke-EwWorkbenchLibraryRegistration -State $state
+                    $deadline = [DateTime]::UtcNow.AddSeconds(30)
+                    do {
+                        Start-Sleep -Milliseconds 50
+                        Invoke-EwWorkbenchJobMonitor -State $state
+                    } while ($null -ne $state.ActiveJobId -and [DateTime]::UtcNow -lt $deadline)
+                    $state.ActiveJobId | Should -BeNullOrEmpty
+                    Should -Invoke Show-EwWorkbenchLibraryRegistrationDialog -Exactly 2
+                    Should -Invoke Show-EwWorkbenchLibraryRegistrationDialog -Exactly 1 -ParameterFilter {
+                        $InitialName -ceq 'example' -and $ValidationError -match 'already used'
+                    }
+                    $applications = (Get-Content -LiteralPath (Join-Path -Path $Root -ChildPath 'EvergreenLibrary.json') -Raw | ConvertFrom-Json).Applications
+                    $applications | Should -HaveCount 2
+                    $applications[0].Name | Should -Be Example
+                    $applications[0].Filter | Should -BeExactly $original
+                    $applications[1].Name | Should -Be ExampleArm
+                    $applications[1].EvergreenApp | Should -Be Example
+                    $applications[1].Filter | Should -Match arm64
+                    $state.LibraryListView.ItemsSource | Should -HaveCount 2
+                    $state.LibraryListView.SelectedItem.Name | Should -Be ExampleArm
+                    $state.StatusLabel.Text | Should -Match 'none were downloaded'
+                    Join-Path -Path $Root -ChildPath 'ExampleArm' | Should -Not -Exist
+                }
+                finally {
+                    if ($null -ne $state -and $null -ne $state.ActiveJobId) {
+                        $null = Stop-EwJob -Id $state.ActiveJobId -Confirm:$false
+                        Remove-EwJob -Id $state.ActiveJobId -Confirm:$false
+                    }
+                    $window.Close()
+                }
+            }
+        }
+
+        It 'keeps the registration and destination actions together at minimum width in <Theme> with font <FontSize>' -ForEach @(
+            @{ Theme = 'Light'; FontSize = 12 }
+            @{ Theme = 'Dark'; FontSize = 24 }
+            @{ Theme = 'Light'; FontSize = 32 }
+        ) {
+            InModuleScope EvergreenUI -Parameters @{ Theme = $Theme; FontSize = $FontSize } {
+                $window = Get-EwWorkbenchWindow
+                try {
+                    $settings = Get-EwSetting
+                    $settings.Theme = $Theme
+                    $settings.StartupView = 'Apps'
+                    $state = Get-EwWorkbenchState -Window $window -Settings $settings
+                    $window.Width = 960
+                    $window.FontSize = $FontSize
+                    $window.Show()
+                    $window.Dispatcher.Invoke([action]{}, [Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    $window.UpdateLayout()
+                    $add = $state.AddToLibraryButton
+                    $change = $state.ChangeDownloadPathButton
+                    $separator = $window.FindName('LibraryRegistrationSeparator')
+                    $addPosition = $add.TranslatePoint([Windows.Point]::new(0, 0), $state.AppsPanel)
+                    $changePosition = $change.TranslatePoint([Windows.Point]::new(0, 0), $state.AppsPanel)
+                    $changePosition.X | Should -BeGreaterThan ($addPosition.X + $add.ActualWidth)
+                    [Math]::Abs($addPosition.Y - $changePosition.Y) | Should -BeLessOrEqual 1
+                    $separator.ActualHeight | Should -BeGreaterThan 0
+                    $separator.Background | Should -Not -BeNullOrEmpty
+                    foreach ($button in $add, $change, $state.DownloadNowButton, $state.QueueDownloadButton) {
+                        $position = $button.TranslatePoint([Windows.Point]::new(0, 0), $state.AppsPanel)
+                        $position.X | Should -BeGreaterOrEqual 0
+                        ($position.X + $button.ActualWidth) | Should -BeLessOrEqual ($state.AppsPanel.ActualWidth + 1)
+                        ($position.Y + $button.ActualHeight) | Should -BeLessOrEqual ($state.AppsPanel.ActualHeight + 1)
+                    }
+                }
+                finally { $window.Close() }
+            }
+        }
+
+        It 'requires confirmation for changed filters and preserves the reviewed snapshot on continuation' {
+            InModuleScope EvergreenUI -Parameters @{ Root = $registrationRoot } {
+                $window = Get-EwWorkbenchWindow
+                try {
+                    $settings = Get-EwSetting
+                    $settings.LibraryPath = $Root
+                    $state = Get-EwWorkbenchState -Window $window -Settings $settings
+                    $state.CurrentApp = [PSCustomObject]@{ Name = 'Example' }
+                    $state.AllArtifacts = @([PSCustomObject]@{ Architecture = 'x64' })
+                    Invoke-EwWorkbenchArtifactList -State $state -RebuildFilters
+                    $state.ArtifactFilterControls.Architecture.CheckBoxes[0].IsChecked = $true
+                    $context = @{ Path = $Root; Name = 'Example'; Filter = @{ Architecture = 'x64' } }
+                    $plan = [PSCustomObject]@{ LibraryHash = 'reviewed-hash' }
+                    $job = [PSCustomObject]@{
+                        State = 'Completed'; TerminatingError = $null
+                        Output = @([PSCustomObject]@{ Plan = $plan; InitialName = ''; ValidationError = '' })
+                    }
+                    Mock Show-EwWorkbenchLibraryRegistrationDialog { $null }
+                    Mock Invoke-EwWorkbenchLibraryRegistration {}
+                    $state.LibraryRegistrationContext = $context
+                    Invoke-EwWorkbenchLibraryRegistrationResult -State $state -Job $job
+                    Should -Invoke Invoke-EwWorkbenchLibraryRegistration -Exactly 0
+                    $state.StatusLabel.Text | Should -Match 'cancelled'
+                    Mock Show-EwWorkbenchLibraryRegistrationDialog { [PSCustomObject]@{ Action = 'Replace'; RegistrationName = 'Example' } }
+                    $state.LibraryRegistrationContext = $context
+                    Invoke-EwWorkbenchLibraryRegistrationResult -State $state -Job $job
+                    Should -Invoke Invoke-EwWorkbenchLibraryRegistration -Exactly 1 -ParameterFilter {
+                        $Parameters.Replace -and $Parameters.ExpectedLibraryHash -eq 'reviewed-hash' -and $Parameters.RegistrationName -eq 'Example'
+                    }
+                    Mock Show-EwWorkbenchLibraryRegistrationDialog { [PSCustomObject]@{ Action = 'Add'; RegistrationName = 'ExampleBeta' } }
+                    $state.LibraryRegistrationContext = @{ Path = $Root; Name = 'Example'; Filter = @{ Architecture = 'x64' } }
+                    Invoke-EwWorkbenchLibraryRegistrationResult -State $state -Job $job
+                    Should -Invoke Invoke-EwWorkbenchLibraryRegistration -Exactly 1 -ParameterFilter {
+                        -not $Parameters.Contains('Replace') -and $Parameters.RegistrationName -eq 'ExampleBeta' -and $Parameters.ExpectedLibraryHash -eq 'reviewed-hash'
+                    }
+                }
+                finally { $window.Close() }
+            }
+        }
+
+        It 'reports worker failures without claiming a successful add' {
+            InModuleScope EvergreenUI {
+                $window = Get-EwWorkbenchWindow
+                try {
+                    $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                    $state.LibraryRegistrationContext = @{ Name = 'Example' }
+                    $job = [PSCustomObject]@{ State = 'Failed'; TerminatingError = $null; Output = @() }
+                    Invoke-EwWorkbenchLibraryRegistrationResult -State $state -Job $job
+                    $state.StatusLabel.Text | Should -Match 'outcome unavailable'
+                    $state.StatusLabel.Tag | Should -Be Error
+                    $state.LibraryRegistrationContext | Should -BeNullOrEmpty
+                }
+                finally { $window.Close() }
+            }
+        }
+
+        It 'requires a replacement target and keeps invalid custom names available for correction' {
+            InModuleScope EvergreenUI -Parameters @{ Root = $registrationRoot } {
+                Add-EwLibraryApp -Path $Root -Name Example -Filter @{ Architecture = 'x64' } | Out-Null
+                Add-EwLibraryApp -Path $Root -Name Example -RegistrationName ExampleBeta -Filter @{ Channel = 'Beta' } | Out-Null
+                $plan = Get-EwLibraryRegistrationPlan -Path $Root -Name Example -Filter @{ Architecture = 'arm64' }
+                $owner = Get-EwWorkbenchWindow
+                $dialog = $null
+                try {
+                    $owner.Show()
+                    $dialog = New-EwWorkbenchLibraryRegistrationDialog -Owner $owner -Plan $plan
+                    $combo = $dialog.FindName('ExistingRegistrationCombo')
+                    $replace = $dialog.FindName('ReplaceLibraryRegistrationButton')
+                    $add = $dialog.FindName('AddNamedLibraryRegistrationButton')
+                    $name = $dialog.FindName('NewRegistrationNameBox')
+                    $dialog.FindName('CancelLibraryRegistrationButton').IsDefault | Should -BeTrue
+                    $combo.SelectedIndex | Should -Be -1
+                    $replace.IsEnabled | Should -BeFalse
+                    $combo.SelectedIndex = 1
+                    $replace.IsEnabled | Should -BeTrue
+                    $dialog.FindName('ExistingRegistrationFilterText').Text | Should -BeExactly $combo.SelectedItem.Filter
+                    $add.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
+                    $dialog.FindName('NewRegistrationNamePanel').Visibility | Should -Be ([Windows.Visibility]::Visible)
+                    foreach ($invalid in 'example', 'CON', 'Bad\Name') {
+                        $name.Text = $invalid
+                        $add.IsEnabled | Should -BeFalse
+                        $name.Text | Should -BeExactly $invalid
+                        $dialog.FindName('RegistrationValidationText').Text | Should -Not -BeNullOrEmpty
+                    }
+                    $name.Text = 'ExampleArm'
+                    $add.IsEnabled | Should -BeTrue
+                    $dialog.FindName('NewRegistrationFolderText').Text | Should -Be "New Library folder: $Root\ExampleArm"
+                    @(Get-EwLibrary -Path $Root) | Should -HaveCount 2
+                }
+                finally {
+                    if ($null -ne $dialog) { $dialog.Close() }
+                    $owner.Close()
+                }
+            }
+        }
+
+        It 'keeps registration choices visible with <Theme> theme and font <FontSize>' -ForEach @(
+            @{ Theme = 'Light'; FontSize = 14 }
+            @{ Theme = 'Dark'; FontSize = 32 }
+        ) {
+            InModuleScope EvergreenUI -Parameters @{ Root = $registrationRoot; Theme = $Theme; FontSize = $FontSize } {
+                Add-EwLibraryApp -Path $Root -Name Example -Filter @{ Architecture = 'x64' } | Out-Null
+                $plan = Get-EwLibraryRegistrationPlan -Path $Root -Name Example -Filter @{ Architecture = 'arm64' }
+                $owner = Get-EwWorkbenchWindow
+                $dialog = $null
+                try {
+                    $owner.Width = 960
+                    $owner.Height = 660
+                    $owner.FontSize = $FontSize
+                    $owner.ThemeMode = [Windows.ThemeMode]::$Theme
+                    $owner.Show()
+                    $dialog = New-EwWorkbenchLibraryRegistrationDialog -Owner $owner -Plan $plan -InitialName ExampleArm
+                    $dialog.Show()
+                    $dialog.Dispatcher.Invoke([action]{}, [Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    $dialog.UpdateLayout()
+                    $dialog.ThemeMode | Should -Be $owner.ThemeMode
+                    $dialog.FontSize | Should -Be $FontSize
+                    $dialog.ActualHeight | Should -BeLessOrEqual $dialog.MaxHeight
+                    foreach ($controlName in 'CancelLibraryRegistrationButton', 'ReplaceLibraryRegistrationButton', 'AddNamedLibraryRegistrationButton') {
+                        $button = $dialog.FindName($controlName)
+                        $position = $button.TranslatePoint([Windows.Point]::new(0, 0), $dialog)
+                        $position.X | Should -BeGreaterOrEqual 0
+                        $position.Y | Should -BeGreaterOrEqual 0
+                        ($position.X + $button.ActualWidth) | Should -BeLessOrEqual $dialog.ActualWidth
+                        ($position.Y + $button.ActualHeight) | Should -BeLessOrEqual $dialog.ActualHeight
+                        $button.ActualHeight | Should -BeGreaterOrEqual 32
+                    }
+                }
+                finally {
+                    if ($null -ne $dialog) { $dialog.Close() }
+                    $owner.Close()
+                }
+            }
+        }
+
+        It 'returns the explicit <Action> choice from the registration dialog' -ForEach @(
+            @{ Action = 'Cancel' }
+            @{ Action = 'Replace' }
+            @{ Action = 'Add' }
+        ) {
+            InModuleScope EvergreenUI -Parameters @{ Root = $registrationRoot; Choice = $Action } {
+                $dialogChoice = $Choice
+                Add-EwLibraryApp -Path $Root -Name Example -Filter @{ Architecture = 'x64' } | Out-Null
+                Add-EwLibraryApp -Path $Root -Name Example -RegistrationName ExampleBeta -Filter @{ Channel = 'Beta' } | Out-Null
+                $plan = Get-EwLibraryRegistrationPlan -Path $Root -Name Example -Filter @{ Architecture = 'arm64' }
+                $owner = Get-EwWorkbenchWindow
+                $dialog = $null
+                $timer = [Windows.Threading.DispatcherTimer]::new()
+                $interaction = @{ Error = $null }
+                try {
+                    $owner.Show()
+                    $dialog = New-EwWorkbenchLibraryRegistrationDialog -Owner $owner -Plan $plan
+                    $timer.Interval = [timespan]::FromMilliseconds(100)
+                    $timer.Add_Tick({
+                        $timer.Stop()
+                        try {
+                            switch ($dialogChoice) {
+                                'Cancel' { $dialog.Close() }
+                                'Replace' {
+                                    $dialog.FindName('ExistingRegistrationCombo').SelectedIndex = 1
+                                    $dialog.FindName('ReplaceLibraryRegistrationButton').RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
+                                }
+                                'Add' {
+                                    $button = $dialog.FindName('AddNamedLibraryRegistrationButton')
+                                    $button.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
+                                    $dialog.FindName('NewRegistrationNameBox').Text = 'ExampleArm'
+                                    $button.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
+                                }
+                                default { throw "Unknown dialog choice: $dialogChoice" }
+                            }
+                        }
+                        catch { $interaction.Error = $_; $dialog.Close() }
+                    }.GetNewClosure())
+                    $timer.Start()
+                    $result = $dialog.ShowDialog()
+                    $interaction.Error | Should -BeNullOrEmpty
+                    if ($Choice -eq 'Cancel') {
+                        $result | Should -BeFalse
+                        $dialog.Tag | Should -BeNullOrEmpty
+                    }
+                    else {
+                        $result | Should -BeTrue
+                        $dialog.Tag.Action | Should -Be $Choice
+                        $dialog.Tag.RegistrationName | Should -Be $(if ($Choice -eq 'Replace') { 'ExampleBeta' } else { 'ExampleArm' })
+                    }
+                }
+                finally {
+                    $timer.Stop()
+                    if ($null -ne $dialog) { $dialog.Close() }
+                    $owner.Close()
+                }
+            }
+        }
+
+        It 'keeps a failed inventory refresh visible after a successful registration save' {
+            InModuleScope EvergreenUI {
+                $window = Get-EwWorkbenchWindow
+                try {
+                    $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                    $state.LibraryRegistrationContext = @{ Name = 'Example'; Path = 'C:\Library' }
+                    $job = [PSCustomObject]@{
+                        State = 'Completed'; TerminatingError = $null
+                        Output = @([PSCustomObject]@{
+                            Plan = $null; Items = @(); RefreshError = 'Access denied'
+                            Result = [PSCustomObject]@{ Succeeded = $true; Status = 'Added'; Name = 'Example'; Path = 'C:\Library' }
+                        })
+                    }
+                    Invoke-EwWorkbenchLibraryRegistrationResult -State $state -Job $job
+                    $state.StatusLabel.Text | Should -Match 'refresh failed: Access denied'
+                    $state.StatusLabel.Tag | Should -Be Error
+                    $state.LoadedLibraryPath | Should -BeNullOrEmpty
+                }
+                finally { $window.Close() }
+            }
+        }
+    }
+
     Context 'Library removal' {
         BeforeEach {
             $script:removalRoot = Join-Path -Path $TestDrive -ChildPath ([guid]::NewGuid().ToString('N'))
@@ -3413,7 +4318,8 @@ Import-Module -Name '$modulePath' -Force
                         Should -Be $owner.TryFindResource('ApplicationBackgroundBrush').Color
                     $dialog.Foreground.Color | Should -Be $dialog.TryFindResource('TextFillColorPrimaryBrush').Color
                     $cancel = $dialog.FindName('CancelLibraryRemovalButton')
-                    $cancel.Style | Should -Be $dialog.TryFindResource('AccentButtonStyle')
+                    $cancel.Style | Should -Not -Be $dialog.TryFindResource('AccentButtonStyle')
+                    $cancel.Background.Color | Should -Be $owner.FindName('RemoveLibraryVersionsButton').Background.Color
                     $cancel.IsDefault | Should -BeTrue
                     $cancel.IsCancel | Should -BeTrue
                     $dialog.FindName('ConfirmLibraryRemovalButton').IsDefault | Should -BeFalse
@@ -3448,6 +4354,7 @@ Import-Module -Name '$modulePath' -Force
                     $dialog.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
                     $confirm = $dialog.FindName('ConfirmLibraryRemovalButton')
                     $confirm.Content | Should -Be $Action
+                    [System.Windows.Automation.AutomationProperties]::GetName($confirm) | Should -Be $Action
                     $confirm.Style | Should -Be $owner.FindName('SettingsRestoreDefaultsButton').Style
                     $confirm.Background.Color | Should -Be $dialog.TryFindResource('SystemFillColorCriticalBrush').Color
                     $confirm.Foreground.Color | Should -Be $dialog.TryFindResource('TextFillColorInverseBrush').Color
@@ -3740,6 +4647,72 @@ Import-Module -Name '$modulePath' -Force
         }
     }
 
+    It 'does not render a process icon in the <DialogType> dialog title bar in <Theme> mode' -Skip:$isGitHubRunner -ForEach @(
+        @{ DialogType = 'confirmation'; Theme = 'Light' }
+        @{ DialogType = 'confirmation'; Theme = 'Dark' }
+        @{ DialogType = 'library removal'; Theme = 'Light' }
+        @{ DialogType = 'library removal'; Theme = 'Dark' }
+    ) {
+        InModuleScope EvergreenUI -Parameters @{ DialogType = $DialogType; Theme = $Theme } {
+            $owner = Get-EwWorkbenchWindow
+            $dialog = $null
+            $observed = @{ Error = $null; DifferentPixels = -1 }
+            try {
+                $owner.Show()
+                $dialog = if ($DialogType -eq 'confirmation') {
+                    New-EwWorkbenchConfirmationDialog -Owner $owner -Title 'Confirm action' -Message 'Continue?' -DefaultYes $false
+                }
+                else {
+                    New-EwWorkbenchLibraryRemovalDialog -Owner $owner -Path 'C:\Temp\Library' `
+                        -Name 'Example' -Row @() -EntireApplication $false
+                }
+                $dialog.ThemeMode = [System.Windows.ThemeMode]::$Theme
+                $dialog.Title = ''
+                $null = $dialog.Dispatcher.BeginInvoke([action]{
+                    try {
+                        $handle = [System.Windows.Interop.WindowInteropHelper]::new($dialog).Handle
+                        $bounds = [EvergreenUI.WorkbenchCaptionTestNative]::GetWindowBounds($handle)
+                        $scale = [EvergreenUI.WorkbenchCaptionTestNative]::GetDpiForWindow($handle) / 96.0
+                        $bitmap = [System.Drawing.Bitmap]::new(($bounds[2] - $bounds[0]), ($bounds[3] - $bounds[1]))
+                        $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+                        try {
+                            $dc = $graphics.GetHdc()
+                            try {
+                                if (-not [EvergreenUI.WorkbenchCaptionTestNative]::PrintWindow($handle, $dc, 2)) {
+                                    throw 'Could not capture the dialog window.'
+                                }
+                            }
+                            finally { $graphics.ReleaseHdc($dc) }
+                            $background = $bitmap.GetPixel([int](40 * $scale), [int](15 * $scale))
+                            $differentPixels = 0
+                            for ($y = [int](9 * $scale); $y -lt [int](21 * $scale); $y++) {
+                                for ($x = [int](13 * $scale); $x -lt [int](28 * $scale); $x++) {
+                                    $pixel = $bitmap.GetPixel($x, $y)
+                                    if ([Math]::Abs([int]$pixel.R - [int]$background.R) -gt 50 -or
+                                        [Math]::Abs([int]$pixel.G - [int]$background.G) -gt 50 -or
+                                        [Math]::Abs([int]$pixel.B - [int]$background.B) -gt 50) {
+                                        $differentPixels++
+                                    }
+                                }
+                            }
+                            $observed.DifferentPixels = $differentPixels
+                        }
+                        finally { $graphics.Dispose(); $bitmap.Dispose() }
+                    }
+                    catch { $observed.Error = $_.Exception.Message }
+                    finally { $dialog.Close() }
+                }.GetNewClosure(), [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                $null = $dialog.ShowDialog()
+                $observed.Error | Should -BeNullOrEmpty
+                $observed.DifferentPixels | Should -Be 0 -Because 'the caption icon area should contain only the background'
+            }
+            finally {
+                if ($null -ne $dialog) { $dialog.Close() }
+                $owner.Close()
+            }
+        }
+    }
+
     It 'uses the Fluent confirmation dialog before restoring Workbench defaults' {
         InModuleScope EvergreenUI {
             $window = Get-EwWorkbenchWindow
@@ -3953,6 +4926,35 @@ Import-Module -Name '$modulePath' -Force
         }
     }
 
+    It 'expands the download count badge for larger counts' {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $badge = $window.FindName('AppsQueueCountBadge')
+                $text = $window.FindName('AppsQueueCountText')
+                $badge.Visibility = [System.Windows.Visibility]::Visible
+                $availableSize = [System.Windows.Size]::new([double]::PositiveInfinity, [double]::PositiveInfinity)
+                $text.Text = '1'
+                $badge.Measure($availableSize)
+                $singleDigitWidth = $badge.DesiredSize.Width
+                $text.Text = '10'
+                $text.InvalidateMeasure()
+                $badge.InvalidateMeasure()
+                $badge.Measure($availableSize)
+                $twoDigitWidth = $badge.DesiredSize.Width
+                $twoDigitWidth | Should -BeGreaterOrEqual $singleDigitWidth
+                $text.Text = '1000'
+                $text.InvalidateMeasure()
+                $badge.InvalidateMeasure()
+                $badge.Measure($availableSize)
+                $badge.DesiredSize.Width | Should -BeGreaterThan $twoDigitWidth
+            }
+            finally {
+                $window.Close()
+            }
+        }
+    }
+
     It 'shows pending work in the navigation badge and hides an empty download tray' {
         InModuleScope EvergreenUI {
             $window = Get-EwWorkbenchWindow
@@ -3961,7 +4963,11 @@ Import-Module -Name '$modulePath' -Force
                 $state.AppsQueueCountBadge.Visibility.ToString() | Should -Be 'Collapsed'
                 $state.Queue.Add([PSCustomObject]@{ Id = 'pending'; Status = 'Pending'; Version = '1.0' })
                 $state.DownloadTrayPanel.Visibility.ToString() | Should -Be 'Visible'
-                $state.DownloadTrayToggleButton.Content | Should -Match '1 pending'
+                $state.DownloadTrayToggleLabel.Text | Should -Match '1 pending'
+                $state.DownloadTrayToggleIcon.Text | Should -Be ([string][char]0xE890)
+                $state.DownloadTrayActionLabel.Text | Should -Be 'Download queue'
+                [System.Windows.Automation.AutomationProperties]::GetName($state.DownloadTrayActionButton) |
+                    Should -Be 'Download queue'
                 $state.AppsQueueCountText.Text | Should -Be '1'
                 $state.DownloadTrayContent.Visibility.ToString() | Should -Be 'Collapsed'
                 $state.DownloadTrayActionButton.IsEnabled | Should -BeTrue
@@ -3969,11 +4975,15 @@ Import-Module -Name '$modulePath' -Force
                 $state.DownloadTrayToggleButton.IsChecked = $true
                 $state.DownloadTrayContent.Visibility.ToString() | Should -Be 'Visible'
                 $state.DownloadTrayGridSplitter.Visibility.ToString() | Should -Be 'Visible'
+                $state.DownloadTrayToggleIcon.Text | Should -Be ([string][char]0xED1A)
+                $state.DownloadTrayToggleLabel.Text | Should -Match '^Hide queue'
                 $state.Queue[0].Status = 'Downloading'
                 $state.ActiveJobId = 'running'
                 $state.ActiveJobKind = 'Downloads'
                 Invoke-EwWorkbenchBusyState -State $state -IsBusy $true
-                $state.DownloadTrayActionButton.Content | Should -Be 'Stop'
+                $state.DownloadTrayActionLabel.Text | Should -Be 'Download queue'
+                [System.Windows.Automation.AutomationProperties]::GetHelpText($state.DownloadTrayActionButton) |
+                    Should -Be 'Stop the active download'
                 $state.DownloadTrayActionButton.IsEnabled | Should -BeTrue
 
                 $state.ActiveJobId = $null
@@ -3993,6 +5003,40 @@ Import-Module -Name '$modulePath' -Force
             finally {
                 $state.ActiveJobId = $null
                 $state.ActiveJobKind = ''
+                $window.Close()
+            }
+        }
+    }
+
+    It 'clears every queued download in one action when idle' {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                foreach ($status in 'Pending', 'Downloaded', 'Failed') {
+                    $state.Queue.Add([PSCustomObject]@{
+                            Id = $status
+                            AppName = 'Example'
+                            Version = '1.0'
+                            Architecture = 'x64'
+                            Status = $status
+                            URI = 'https://example.test/installer.exe'
+                            SavedPath = ''
+                        })
+                }
+
+                $state.ClearQueueButton.Content.Children[1].Text | Should -Be 'Clear queue'
+                $state.ClearQueueButton.IsEnabled | Should -BeTrue
+                $click = [System.Windows.RoutedEventArgs]::new(
+                    [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
+                )
+                $state.ClearQueueButton.RaiseEvent($click)
+
+                $state.Queue.Count | Should -Be 0
+                $state.ClearQueueButton.IsEnabled | Should -BeFalse
+                $state.DownloadTrayPanel.Visibility.ToString() | Should -Be 'Collapsed'
+            }
+            finally {
                 $window.Close()
             }
         }
@@ -4208,8 +5252,9 @@ Import-Module -Name '$modulePath' -Force -ErrorAction Stop
         `$window.Show()
         `$window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
         if (`$window.WindowStyle -ne 'SingleBorderWindow' -or
-            `$null -ne [System.Windows.Shell.WindowChrome]::GetWindowChrome(`$window)) {
-            throw 'The reloaded window did not retain standard chrome.'
+            `$null -eq [System.Windows.Shell.WindowChrome]::GetWindowChrome(`$window) -or
+            `$null -eq `$window.FindName('WorkbenchTitleBar')) {
+            throw 'The reloaded window did not retain the custom title bar and native window chrome.'
         }
         `$handle = [System.Windows.Interop.WindowInteropHelper]::new(`$window).Handle
         `$rendering = 0
@@ -4268,9 +5313,10 @@ Import-Module -Name '$modulePath' -Force -ErrorAction Stop
                 foreach ($edge in 0..3) {
                     [Math]::Abs($frame[$edge] - $workArea[$edge]) | Should -BeLessOrEqual 1
                 }
-                $window.MinHeight | Should -Be $minimumHeight
+                $window.MinHeight | Should -BeLessThan $minimumHeight
                 [System.Windows.SystemCommands]::RestoreWindow($window)
                 $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                $window.MinHeight | Should -Be $minimumHeight
                 $window.ActualHeight | Should -BeGreaterOrEqual $minimumHeight
             }
             finally {
@@ -4384,7 +5430,13 @@ Import-Module -Name '$modulePath' -Force -ErrorAction Stop
                         "the content must fill the available work area (content: $($contentBounds -join ', '); work area: $($workArea -join ', '))"
                     )
                 }
-                $topLeft.Y | Should -BeGreaterThan $workArea[1] -Because 'the native caption occupies the top of the work area'
+                $titleBar = $window.FindName('WorkbenchTitleBar')
+                $titleBarTop = $titleBar.PointToScreen([System.Windows.Point]::new(0, 0)).Y
+                $navigationTop = $window.FindName('NavigationPane').PointToScreen(
+                    [System.Windows.Point]::new(0, 0)
+                ).Y
+                [Math]::Abs($titleBarTop - $workArea[1]) | Should -BeLessOrEqual 1
+                $navigationTop | Should -BeGreaterThan $titleBarTop -Because 'the navigation and page content begin below the custom title bar'
                 [System.Windows.SystemCommands]::RestoreWindow($window)
                 $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
                 $window.WindowState | Should -Be ([System.Windows.WindowState]::Normal)

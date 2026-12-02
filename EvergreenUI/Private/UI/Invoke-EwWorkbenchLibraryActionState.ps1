@@ -10,7 +10,8 @@ function Invoke-EwWorkbenchLibraryActionState {
         -not [string]::IsNullOrWhiteSpace($State.LoadedLibraryPath) -and
         $State.LoadedLibraryPath -eq [string]$State.LibraryPathBox.Text -and
         $null -ne $application -and $null -ne $application.PSObject.Properties['ManifestHash'] -and
-        -not [string]::IsNullOrWhiteSpace([string]$application.ManifestHash) -and
+        (-not [string]::IsNullOrWhiteSpace([string]$application.ManifestHash) -or
+            ($null -ne $application.PSObject.Properties['Status'] -and $application.Status -eq 'Awaiting library update')) -and
         $null -ne $application.PSObject.Properties['LibraryHash'] -and
         -not [string]::IsNullOrWhiteSpace([string]$application.LibraryHash)
     $State.RemoveLibraryAppButton.IsEnabled = $canRemove

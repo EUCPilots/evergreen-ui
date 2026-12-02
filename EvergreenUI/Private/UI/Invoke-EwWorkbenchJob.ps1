@@ -19,6 +19,7 @@ function Invoke-EwWorkbenchJob {
             'Library',
             'LibraryUpdate',
             'LibraryRemoval',
+            'LibraryRegistration',
             'PackageDefinitions',
             'DefinitionUpdate',
             'InstallDefinitions',

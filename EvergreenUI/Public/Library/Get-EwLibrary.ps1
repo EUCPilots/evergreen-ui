@@ -9,6 +9,8 @@ function Get-EwLibrary {
         Reads a local library inventory and returns one record per application,
         including the application folder, version count, and source inventory
         entry. Defaults to the configured LibraryPath.
+        Registrations without an artifact manifest have zero versions and the
+        status 'Awaiting library update'.
     .PARAMETER Path
         Path to the Evergreen library. Defaults to the configured library path.
     .EXAMPLE
@@ -65,6 +67,7 @@ function Get-EwLibrary {
             SourceItem = $entry
             ManifestHash = if ($null -ne $entry.PSObject.Properties['ManifestHash']) { [string]$entry.ManifestHash } else { '' }
             LibraryHash = if ($null -ne $entry.PSObject.Properties['LibraryHash']) { [string]$entry.LibraryHash } else { '' }
+            Status = if ($null -ne $entry.PSObject.Properties['Status']) { [string]$entry.Status } else { 'Available' }
         }
     }
 }

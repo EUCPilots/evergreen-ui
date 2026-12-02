@@ -1262,15 +1262,148 @@ Describe 'Nerdio WPF view' {
         }
     }
 
+    It 'previews matching published apps when recovery contains incomplete and other destinations' {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $destination = [ordered]@{
+                    TenantId = 'tenant'; SubscriptionId = 'subscription'; NmeHost = 'nme.test'
+                    ResourceGroupName = 'rg'; StorageAccountName = 'storage'; ContainerName = 'container'
+                }
+                $other = [ordered]@{} + $destination
+                $other.TenantId = 'other-tenant'
+                foreach ($offer in @(
+                        [ordered]@{ Id = 'incomplete'; Destination = [ordered]@{ NmeHost = 'nme.test' }; AppId = 'old'; PublishedVersion = '1.0'; Name = 'Old'; Publisher = 'Publisher'; DefinitionPath = 'old' },
+                        [ordered]@{ Id = 'missing'; AppId = 'missing'; PublishedVersion = '1.0'; Name = 'Missing'; Publisher = 'Publisher'; DefinitionPath = 'missing' },
+                        [ordered]@{ Id = 'other'; Destination = $other; AppId = 'other'; PublishedVersion = '1.0'; Name = 'Other'; Publisher = 'Publisher'; DefinitionPath = 'other' },
+                        [ordered]@{ Id = 'matching'; Destination = $destination; AppId = '42'; PublishedVersion = '2.0'; Name = 'App'; Publisher = 'Publisher'; DefinitionPath = 'app' }
+                    )) {
+                    Invoke-EwNerdioRecoveryStore -Action Update -UpsertOffer $offer | Out-Null
+                }
+                $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                $state.NerdioDestination = [PSCustomObject]$destination
+                Mock Start-EwJob {
+                    $script:pruneWorker = $ScriptBlock
+                    $script:pruneArguments = $ArgumentList
+                    [PSCustomObject]@{ Id = [guid]::NewGuid() }
+                }
+                Mock Get-EwNerdioSessionContext { [PSCustomObject]$destination }
+                Mock Get-EwNerdioShellAppVersion {
+                    @('1.0', '2.0') | ForEach-Object { [PSCustomObject]@{ name = $_ } }
+                }
+                Mock Write-EwWorkbenchLog {}
+                Invoke-EwWorkbenchNerdioAction -State $state -Action Prune
+                $preview = @(& $script:pruneWorker @script:pruneArguments)
+                $preview | Should -HaveCount 1
+                $preview[0].OfferId | Should -Be 'matching'
+                $preview[0].PublishedVersion | Should -Be '2.0'
+                $preview[0].Remove | Should -Be @('1.0')
+                (Invoke-EwNerdioRecoveryStore -Action Read).PruningOffers | Should -HaveCount 4
+                Should -Invoke Write-EwWorkbenchLog -Exactly 1 -ParameterFilter { $Level -eq 'Warning' -and $Message -match 'Skipped 3 published app' }
+            }
+            finally { $window.Close() }
+        }
+    }
+
+    It 'previews other published apps when Nerdio no longer finds one app' {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $destination = [ordered]@{
+                    TenantId = 'tenant'; SubscriptionId = 'subscription'; NmeHost = 'nme.test'
+                    ResourceGroupName = 'rg'; StorageAccountName = 'storage'; ContainerName = 'container'
+                }
+                foreach ($offer in @(
+                        [ordered]@{ Id = 'missing'; Destination = $destination; AppId = '74'; PublishedVersion = '1.0'; Name = 'Missing app'; Publisher = 'Publisher'; DefinitionPath = 'missing' },
+                        [ordered]@{ Id = 'present'; Destination = $destination; AppId = '42'; PublishedVersion = '2.0'; Name = 'Present app'; Publisher = 'Publisher'; DefinitionPath = 'present' }
+                    )) {
+                    Invoke-EwNerdioRecoveryStore -Action Update -UpsertOffer $offer | Out-Null
+                }
+                $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                $state.NerdioDestination = [PSCustomObject]$destination
+                Mock Start-EwJob {
+                    $script:pruneWorker = $ScriptBlock
+                    $script:pruneArguments = $ArgumentList
+                    [PSCustomObject]@{ Id = [guid]::NewGuid() }
+                }
+                Mock Get-EwNerdioSessionContext { [PSCustomObject]$destination }
+                Mock Get-EwNerdioShellAppVersion {
+                    if ($Id -eq '74') { throw '{"errorMessage":"Managed app with ID 74 was not found","innerMessage":null}' }
+                    @('1.0', '2.0') | ForEach-Object { [PSCustomObject]@{ name = $_ } }
+                }
+                Invoke-EwWorkbenchNerdioAction -State $state -Action Prune
+                $preview = @(& $script:pruneWorker @script:pruneArguments)
+                $preview | Should -HaveCount 2
+                $missing = $preview | Where-Object OfferId -eq 'missing'
+                $missing.Eligible | Should -BeFalse
+                $missing.Message | Should -Match 'Managed app with ID 74 was not found'
+                $present = $preview | Where-Object OfferId -eq 'present'
+                $present.Eligible | Should -BeTrue
+                $present.Remove | Should -Be @('1.0')
+                (Invoke-EwNerdioRecoveryStore -Action Read).PruningOffers | Should -HaveCount 2
+                $observed = @{}
+                $window.Show()
+                $null = $window.Dispatcher.BeginInvoke([action]{
+                    $dialog = @($window.OwnedWindows)[0]
+                    try {
+                        $cards = $dialog.FindName('NerdioPrunePlansPanel').Children
+                        $observed.MissingEnabled = $cards[0].Child.IsEnabled
+                        $observed.MissingMessage = $cards[0].Child.Content.Text
+                        $observed.PresentEnabled = $cards[1].Child.IsEnabled
+                    }
+                    finally { $dialog.Close() }
+                }.GetNewClosure())
+                @(Show-EwWorkbenchNerdioPruneDialog -Owner $window -Plans $preview) | Should -HaveCount 0
+                $observed.MissingEnabled | Should -BeFalse
+                $observed.MissingMessage | Should -Match 'Managed app with ID 74 was not found'
+                $observed.PresentEnabled | Should -BeTrue
+            }
+            finally { $window.Close() }
+        }
+    }
+
+    It 'blocks published-app preview when <Scenario>' -ForEach @(
+        @{ Scenario = 'no offers match'; IncompleteCurrent = $false; ErrorText = 'no successful Nerdio publishes for the current destination' }
+        @{ Scenario = 'the current destination is incomplete'; IncompleteCurrent = $true; ErrorText = 'current Nerdio destination is incomplete' }
+    ) {
+        InModuleScope EvergreenUI -Parameters @{ IncompleteCurrent = $IncompleteCurrent; ErrorText = $ErrorText } {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $destination = [ordered]@{
+                    TenantId = 'tenant'; SubscriptionId = 'subscription'; NmeHost = 'nme.test'
+                    ResourceGroupName = 'rg'; StorageAccountName = 'storage'; ContainerName = 'container'
+                }
+                Invoke-EwNerdioRecoveryStore -Action Update -UpsertOffer ([ordered]@{
+                        Id = 'incomplete'; Destination = [ordered]@{ NmeHost = 'nme.test' }
+                        AppId = '42'; PublishedVersion = '2.0'; Name = 'App'; Publisher = 'Publisher'; DefinitionPath = 'app'
+                    }) | Out-Null
+                if ($IncompleteCurrent) { $destination.ContainerName = '' }
+                $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                $state.NerdioDestination = [PSCustomObject]$destination
+                Mock Start-EwJob {}
+                Mock Write-EwWorkbenchLog {}
+                Invoke-EwWorkbenchNerdioAction -State $state -Action Prune
+                Should -Invoke Start-EwJob -Exactly 0
+                Should -Invoke Write-EwWorkbenchLog -Exactly 1 -ParameterFilter { $Level -eq 'Error' -and $Message -like "*$ErrorText*" }
+                (Invoke-EwNerdioRecoveryStore -Action Read).PruningOffers | Should -HaveCount 1
+            }
+            finally { $window.Close() }
+        }
+    }
+
     It 'retains the published-version constraint and offer identity for post-publish pruning' {
         InModuleScope EvergreenUI {
             $window = Get-EwWorkbenchWindow
             try {
                 $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
-                $state.NerdioDestination = [PSCustomObject]@{ NmeHost = 'nme.test' }
+                $destination = [ordered]@{
+                    TenantId = 'tenant'; SubscriptionId = 'subscription'; NmeHost = 'nme.test'
+                    ResourceGroupName = 'rg'; StorageAccountName = 'storage'; ContainerName = 'container'
+                }
+                $state.NerdioDestination = [PSCustomObject]$destination
                 Invoke-EwNerdioRecoveryStore -Action Update -UpsertOffer ([ordered]@{
                         Id = 'publish-offer'; Type = 'PruningOffer'
-                        Destination = [ordered]@{ NmeHost = 'nme.test' }
+                        Destination = $destination
                         AppId = '42'; Name = 'App'; Publisher = 'Publisher'; DefinitionPath = 'app-path'
                         PublishedVersion = '2.0'
                     }) | Out-Null
@@ -1279,8 +1412,7 @@ Describe 'Nerdio WPF view' {
                     $script:pruneArguments = $ArgumentList
                     [PSCustomObject]@{ Id = [guid]::NewGuid() }
                 }
-                Mock Get-EwNerdioSessionContext { [PSCustomObject]@{ NmeHost = 'nme.test' } }
-                Mock Assert-EwNerdioRecoveryDestination {}
+                Mock Get-EwNerdioSessionContext { [PSCustomObject]$destination }
                 Mock Get-EwNerdioShellAppVersion {
                     @('1.0', '2.0') | ForEach-Object { [PSCustomObject]@{ name = $_ } }
                 }

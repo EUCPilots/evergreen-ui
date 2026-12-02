@@ -43,6 +43,10 @@ _Avoid_: Module upgrade, Workbench cache
 The local folder tree of Artifacts maintained by Evergreen's library update.
 _Avoid_: Repository, cache, store
 
+**Library registration**:
+A named membership of an Application in a Library, with a reusable filter that determines which Artifacts are eligible for library updates. Multiple Library registrations can reference the same Application with different filters, including before any matching Artifacts have been downloaded.
+_Avoid_: Definition, download queue item
+
 **Package**:
 A deployable container built from an Artifact: an `.intunewin` file for Intune or a `.zip` for Nerdio.
 _Avoid_: Bundle, build output

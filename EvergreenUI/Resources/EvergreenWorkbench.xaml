@@ -1,5 +1,6 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:sys="clr-namespace:System;assembly=mscorlib"
         x:Name="MainWindow"
         Title="Workbench"
@@ -10,6 +11,9 @@
         WindowStartupLocation="CenterScreen"
         ThemeMode="System"
         Background="{DynamicResource ApplicationBackgroundBrush}">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="40" GlassFrameThickness="-1" />
+    </shell:WindowChrome.WindowChrome>
     <Window.Resources>
         <Style x:Key="WorkbenchMenuShadowStyle" TargetType="{x:Type ContextMenu}"
                BasedOn="{StaticResource DefaultContextMenuStyle}">
@@ -379,24 +383,47 @@
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
+            <RowDefinition Height="40" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
+        <Border x:Name="WorkbenchTitleBar"
+                Grid.Row="0"
+                Grid.ColumnSpan="2"
+                Padding="16,0"
+                Background="{DynamicResource ApplicationBackgroundBrush}">
+            <TextBlock x:Name="WorkbenchWindowTitle"
+                       Text="{Binding Title, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
+                       FontSize="13"
+                       FontWeight="SemiBold"
+                       VerticalAlignment="Center"
+                       IsHitTestVisible="False" />
+        </Border>
+
         <Border x:Name="NavigationPane"
                 Grid.Column="0"
+                Grid.Row="1"
                 Grid.RowSpan="2"
-                Padding="16"
-                BorderThickness="0,0,1,0"
-                BorderBrush="{DynamicResource SubtleFillColorSecondaryBrush}">
+                Padding="16">
             <DockPanel>
-                <StackPanel x:Name="NavigationBrand" DockPanel.Dock="Top" Margin="4,8,4,20">
-                    <TextBlock Text="Evergreen"
-                               FontSize="20"
-                               FontWeight="SemiBold" />
-                    <TextBlock Text="Workbench"
-                               FontSize="14"
-                               Opacity="0.75" />
+                <StackPanel x:Name="NavigationBrand" DockPanel.Dock="Top" Orientation="Horizontal" Margin="4,8,4,20">
+                    <Image x:Name="NavigationBrandLogo"
+                           Width="32"
+                           Height="32"
+                           Margin="0,0,8,0"
+                           VerticalAlignment="Center"
+                           Source="{Binding Icon, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
+                           Stretch="Uniform"
+                           IsHitTestVisible="False" />
+                    <StackPanel x:Name="NavigationBrandText">
+                        <TextBlock Text="Evergreen"
+                                   FontSize="20"
+                                   FontWeight="SemiBold" />
+                        <TextBlock Text="Workbench"
+                                   FontSize="14"
+                                   Opacity="0.75" />
+                    </StackPanel>
                 </StackPanel>
                 <Grid x:Name="NavigationItems">
                     <Grid.RowDefinitions>
@@ -419,6 +446,7 @@
                                             x:Name="AppsQueueCountBadge"
                                             Background="{DynamicResource AccentFillColorDefaultBrush}"
                                             CornerRadius="12"
+                                            MinWidth="24"
                                             Padding="8,4"
                                             Margin="8,0,0,0"
                                             Visibility="Collapsed">
@@ -426,6 +454,7 @@
                                                    Text="0"
                                                    FontSize="12"
                                                    FontWeight="SemiBold"
+                                                   TextAlignment="Center"
                                                    Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}"
                                                    AutomationProperties.Name="Pending downloads" />
                                     </Border>
@@ -497,7 +526,7 @@
             </DockPanel>
         </Border>
 
-        <Grid Grid.Column="1" Grid.Row="0" Margin="20,16,20,12">
+        <Grid Grid.Column="1" Grid.Row="1" Margin="20,16,20,12">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -573,8 +602,10 @@
                                     Margin="12,4"
                                     Background="{DynamicResource SubtleFillColorSecondaryBrush}" />
                             <Button x:Name="EvergreenMenuButton"
+                                    Style="{DynamicResource AccentButtonStyle}"
                                     Height="Auto"
                                     MinHeight="32"
+                                    MinWidth="110"
                                     Padding="12,4"
                                     ToolTip="Refresh the catalog or manage Evergreen data and the Workbench cache"
                                     AutomationProperties.Name="Actions">
@@ -689,12 +720,21 @@
                                                TextTrimming="CharacterEllipsis"
                                                ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
                                     <Button x:Name="ClearArtifactFiltersButton"
-                                            Content="Clear filters"
                                             Height="32"
                                             Margin="0,0,8,0"
                                             ToolTip="Clear all artifact filters and show all columns"
                                             Padding="12,4"
-                                            AutomationProperties.Name="Clear filters" />
+                                            AutomationProperties.Name="Clear filters">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE8E6;"
+                                                       FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                       FontSize="16"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,6,0"
+                                                       IsHitTestVisible="False" />
+                                            <TextBlock Text="Clear filters" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
                                     <Button x:Name="ShowArtifactColumnsButton"
                                             ToolTip="Show or hide artifact columns. Version and URI are always visible."
                                             Padding="12,4"
@@ -752,61 +792,185 @@
                             </DataGrid>
                         </Grid>
                         <Grid Grid.Row="1" Grid.ColumnSpan="3" Margin="0,8,0,0">
-                            <WrapPanel HorizontalAlignment="Right">
-                                <StackPanel Orientation="Horizontal" Margin="0,2">
-                                    <Button x:Name="ClearCompletedQueueButton"
-                                            Content="Clear completed"
-                                            Height="Auto"
-                                            MinHeight="32"
-                                            Padding="12,4"
-                                            VerticalAlignment="Center"
-                                            IsEnabled="False"
-                                            AutomationProperties.HelpText="Remove downloaded and failed items from the queue" />
-                                    <Border x:Name="QueueActionsSeparator"
-                                            Width="1"
-                                            Margin="8,4"
-                                            Background="{DynamicResource SubtleFillColorSecondaryBrush}" />
-                                    <Button x:Name="ChangeDownloadPathButton"
-                                            Content="Change destination"
-                                            Height="Auto"
-                                            MinHeight="32"
-                                            Padding="12,4"
-                                            VerticalAlignment="Center"
-                                            ToolTip="Change download destination"
-                                            AutomationProperties.Name="Change destination" />
-                                    <Button x:Name="DownloadTrayActionButton"
-                                            Content="Download"
-                                            Style="{DynamicResource AccentButtonStyle}"
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <WrapPanel Grid.Row="0"
+                                       HorizontalAlignment="Right"
+                                       Margin="0,2,0,10">
+                                    <TextBlock x:Name="LibraryRegistrationDestinationText"
+                                               MaxWidth="240"
+                                               Margin="0,0,8,0"
+                                               VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis"
+                                               AutomationProperties.Name="Selected library destination" />
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button x:Name="AddToLibraryButton"
+                                                Height="Auto"
+                                                MinHeight="32"
+                                                Padding="12,4"
+                                                VerticalAlignment="Center"
+                                                IsEnabled="False"
+                                                ToolTipService.ShowOnDisabled="True"
+                                                AutomationProperties.Name="Add application with filters to selected library">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE710;"
+                                                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                           FontSize="16"
+                                                           VerticalAlignment="Center"
+                                                           Margin="0,0,6,0"
+                                                           IsHitTestVisible="False" />
+                                                <TextBlock Text="Add to library" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Border x:Name="LibraryRegistrationSeparator"
+                                                Width="1"
+                                                Margin="8,4"
+                                                Background="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                        <Button x:Name="ChangeDownloadPathButton"
+                                                Height="Auto"
+                                                MinHeight="32"
+                                                Padding="12,4"
+                                                VerticalAlignment="Center"
+                                                ToolTip="Change download destination"
+                                                AutomationProperties.Name="Change destination">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE8DE;"
+                                                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                           FontSize="16"
+                                                           VerticalAlignment="Center"
+                                                           Margin="0,0,6,0"
+                                                           IsHitTestVisible="False" />
+                                                <TextBlock Text="Change destination" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                    <Button x:Name="DownloadNowButton"
                                             Height="Auto"
                                             MinHeight="32"
                                             Padding="12,4"
                                             Margin="8,0,0,0"
                                             VerticalAlignment="Center"
-                                            IsEnabled="False" />
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal" Margin="0,2">
-                                    <Border x:Name="ArtifactActionsSeparator"
-                                            Width="1"
-                                            Margin="8,4"
-                                            Background="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                            IsEnabled="False"
+                                            AutomationProperties.Name="Download now">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE896;"
+                                                       FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                       FontSize="16"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,6,0"
+                                                       IsHitTestVisible="False" />
+                                            <TextBlock Text="Download now" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
                                     <Button x:Name="QueueDownloadButton"
                                             Content="Add to queue"
                                             Style="{DynamicResource AccentButtonStyle}"
                                             Height="Auto"
                                             MinHeight="32"
                                             Padding="12,4"
+                                            Margin="8,0,0,0"
                                             FontWeight="SemiBold"
                                             VerticalAlignment="Center"
                                             IsEnabled="False" />
-                                    <Button x:Name="DownloadNowButton"
-                                            Content="Download now"
+                            </WrapPanel>
+                            <WrapPanel x:Name="DownloadTrayQueueActionsRow"
+                                       Grid.Row="1"
+                                       HorizontalAlignment="Right"
+                                       Margin="0"
+                                       Visibility="Collapsed">
+                                    <TextBlock x:Name="DownloadDestinationText"
+                                               MaxWidth="240"
+                                               VerticalAlignment="Center"
+                                               Margin="0,0,8,0"
+                                               TextTrimming="CharacterEllipsis"
+                                               ToolTip="Saved download folder" />
+                                    <Button x:Name="ClearQueueButton"
+                                            Height="Auto"
+                                            MinHeight="32"
+                                            Padding="12,4"
+                                            VerticalAlignment="Center"
+                                            IsEnabled="False"
+                                            AutomationProperties.Name="Clear queue"
+                                            AutomationProperties.HelpText="Remove all items from the download queue">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE8E6;"
+                                                       FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                       FontSize="16"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,6,0"
+                                                       IsHitTestVisible="False" />
+                                            <TextBlock Text="Clear queue" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="ClearCompletedQueueButton"
+                                            Content="Clear completed"
                                             Height="Auto"
                                             MinHeight="32"
                                             Margin="8,0,0,0"
                                             Padding="12,4"
                                             VerticalAlignment="Center"
-                                            IsEnabled="False" />
-                                </StackPanel>
+                                            IsEnabled="False"
+                                            AutomationProperties.HelpText="Remove downloaded and failed items from the queue" />
+                                    <Button x:Name="DownloadTrayActionButton"
+                                            Height="Auto"
+                                            MinHeight="32"
+                                            MinWidth="90"
+                                            Padding="8,4"
+                                            Margin="4,0,0,0"
+                                            VerticalAlignment="Center"
+                                            IsEnabled="False"
+                                            AutomationProperties.Name="Download queue">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock x:Name="DownloadTrayActionIcon"
+                                                       Text="&#xE8FD;"
+                                                       FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                       FontSize="16"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,6,0"
+                                                       IsHitTestVisible="False" />
+                                            <TextBlock x:Name="DownloadTrayActionLabel"
+                                                       Text="Download queue"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <ToggleButton x:Name="DownloadTrayToggleButton"
+                                                  Height="Auto"
+                                                  MinHeight="32"
+                                                  Margin="8,0,0,0"
+                                                  Padding="8,4"
+                                                  VerticalAlignment="Center"
+                                                  IsEnabled="False"
+                                                  AutomationProperties.Name="Show or hide the download queue">
+                                        <ToggleButton.Style>
+                                            <Style TargetType="{x:Type ToggleButton}"
+                                                   BasedOn="{StaticResource {x:Type ToggleButton}}">
+                                                <Style.Triggers>
+                                                    <Trigger Property="IsChecked" Value="True">
+                                                        <Setter Property="Background"
+                                                                Value="{DynamicResource ControlFillColorDefaultBrush}" />
+                                                        <Setter Property="Foreground"
+                                                                Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                                                        <Setter Property="BorderBrush"
+                                                                Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+                                                    </Trigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </ToggleButton.Style>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock x:Name="DownloadTrayToggleIcon"
+                                                       Text="&#xE890;"
+                                                       FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                       FontSize="16"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,6,0"
+                                                       IsHitTestVisible="False" />
+                                            <TextBlock x:Name="DownloadTrayToggleLabel"
+                                                       Text="Show queue"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </ToggleButton>
                             </WrapPanel>
                         </Grid>
                     </Grid>
@@ -829,22 +993,10 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
-                        <Grid Grid.Row="0" Margin="0,0,0,16">
+                        <Grid Grid.Row="0" Margin="0,0,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="DownloadDestinationText"
-                                       HorizontalAlignment="Right"
-                                       VerticalAlignment="Center"
-                                       Margin="0,0,12,0"
-                                       TextTrimming="CharacterEllipsis"
-                                       ToolTip="Saved download folder" />
-                            <ToggleButton x:Name="DownloadTrayToggleButton"
-                                          Grid.Column="1"
-                                          Content="Show queue"
-                                          Padding="8,4"
-                                          AutomationProperties.Name="Show or hide the download queue" />
                         </Grid>
                         <Grid x:Name="DownloadTrayContent"
                               Grid.Row="1"
@@ -976,6 +1128,7 @@
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Application" Binding="{Binding Name}" Width="2*" ElementStyle="{StaticResource WorkbenchGridTextStyle}" />
                             <DataGridTextColumn Header="Versions" Binding="{Binding VersionCount}" Width="110" ElementStyle="{StaticResource WorkbenchGridTextStyle}" />
+                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="190" ElementStyle="{StaticResource WorkbenchGridTextStyle}" />
                             <DataGridTextColumn Header="Location" Binding="{Binding Path}" Width="3*" ElementStyle="{StaticResource WorkbenchGridTextStyle}" />
                         </DataGrid.Columns>
                     </DataGrid>
@@ -991,11 +1144,21 @@
                                    VerticalAlignment="Center" Margin="0,0,12,0" />
                         <Button x:Name="RemoveLibraryAppButton"
                                 Grid.Column="1"
-                                Content="Remove application"
                                 HorizontalAlignment="Right"
                                 IsEnabled="False"
                                 Padding="12,4"
-                                ToolTip="Remove the selected application and its recorded installers from this library." />
+                                ToolTip="Remove the selected application and its recorded installers from this library."
+                                AutomationProperties.Name="Remove application">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE74D;"
+                                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                           FontSize="16"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,6,0"
+                                           IsHitTestVisible="False" />
+                                <TextBlock Text="Remove application" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
                     </Grid>
                     <DataGrid x:Name="LibraryVersionsListView"
                               Grid.Row="4"
@@ -1029,12 +1192,22 @@
                     </DataGrid>
                     <Button x:Name="RemoveLibraryVersionsButton"
                             Grid.Row="5"
-                            Content="Remove versions"
                             HorizontalAlignment="Right"
                             Margin="0,12,0,0"
                             Padding="12,4"
                             IsEnabled="False"
-                            ToolTip="Remove only the selected artifact rows. Use Ctrl or Shift to select multiple rows." />
+                            ToolTip="Remove only the selected artifact rows. Use Ctrl or Shift to select multiple rows."
+                            AutomationProperties.Name="Remove versions">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE74D;"
+                                       FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                       FontSize="16"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,6,0"
+                                       IsHitTestVisible="False" />
+                            <TextBlock Text="Remove versions" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                 </Grid>
 
                 <Grid x:Name="PackagesPanel" Visibility="Collapsed">
@@ -1111,9 +1284,19 @@
                                             Padding="12,4" />
                                     <Button x:Name="LoadPackageDefinitionsButton"
                                             Grid.Column="5"
-                                            Content="Reload definitions"
                                             Margin="8,0,0,0"
-                                            Padding="12,4" />
+                                            Padding="12,4"
+                                            AutomationProperties.Name="Reload definitions">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE72C;"
+                                                       FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                       FontSize="16"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,6,0"
+                                                       IsHitTestVisible="False" />
+                                            <TextBlock Text="Reload definitions" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
                                     <Border x:Name="PackageDefinitionsActionsSeparator"
                                             Grid.Column="6"
                                             Width="1"
@@ -1252,9 +1435,19 @@
                                                 HorizontalAlignment="Right"
                                                 VerticalAlignment="Top">
                                         <Button x:Name="ReloadInstallDefinitionsButton"
-                                                Content="Reload definitions"
                                                 Margin="0,0,8,0"
-                                                Padding="12,4" />
+                                                Padding="12,4"
+                                                AutomationProperties.Name="Reload definitions">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE72C;"
+                                                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                           FontSize="16"
+                                                           VerticalAlignment="Center"
+                                                           Margin="0,0,6,0"
+                                                           IsHitTestVisible="False" />
+                                                <TextBlock Text="Reload definitions" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
                                         <Button x:Name="ResolveInstallVersionsButton"
                                                 Content="Find latest versions"
                                                 Margin="0,0,8,0"
@@ -1495,8 +1688,19 @@
                             <WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
                                 <Button x:Name="CancelIntuneBatchButton" Content="Cancel batch" Margin="0,0,8,0"
                                         Padding="12,4" IsEnabled="False" />
-                                <Button x:Name="PublishIntuneUpdateButton" Content="Import update for existing installations..." Margin="0,0,8,0"
-                                        Padding="12,4" IsEnabled="False" />
+                                <Button x:Name="PublishIntuneUpdateButton" Margin="0,0,8,0"
+                                        Padding="12,4" IsEnabled="False"
+                                        AutomationProperties.Name="Import update for existing installations...">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE8B5;"
+                                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                   FontSize="16"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,6,0"
+                                                   IsHitTestVisible="False" />
+                                        <TextBlock Text="Import update for existing installations..." VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
                                 <Button x:Name="PublishSelectedIntuneButton" Content="Import for deployment..."
                                         Style="{DynamicResource AccentButtonStyle}" Height="32" Padding="12,4" IsEnabled="False" FontWeight="SemiBold"/>
                             </WrapPanel>
@@ -1662,7 +1866,7 @@
                             <Button x:Name="PruneSelectedNerdioVersionsButton" Content="Prune selected app" Margin="0,0,8,0"
                                     Padding="12,4" IsEnabled="False"
                                     ToolTip="Preview exact versions for one selected, matched existing Shell App without publishing." />
-                            <Button x:Name="PruneNerdioVersionsButton" Content="Preview published apps"
+                            <Button x:Name="PruneNerdioVersionsButton" Content="Preview version pruning"
                                     Padding="12,4" IsEnabled="False"
                                     ToolTip="Preview exact versions for successfully published Shell Apps. No app is selected by default." />
                             <StackPanel Orientation="Horizontal">
@@ -2128,12 +2332,6 @@
             </Grid>
 
             <DockPanel Grid.Row="2" Margin="0,12,0,0">
-                <TextBlock x:Name="AppsMaintenanceStatusLabel"
-                           DockPanel.Dock="Top"
-                           Text="Maintenance ready"
-                           TextWrapping="Wrap"
-                           Visibility="{Binding Visibility, ElementName=AppsPanel}"
-                           Margin="0,0,0,8" />
                 <ProgressBar x:Name="JobProgressBar"
                              Height="6"
                              Minimum="0"
@@ -2144,10 +2342,10 @@
         </Grid>
 
         <Expander Grid.Column="1"
-                  Grid.Row="1"
+                  Grid.Row="2"
                   Header="Activity log"
                   IsExpanded="False"
-                  Margin="24,0,24,12">
+                  Margin="24,0,24,24">
             <StackPanel>
                 <Thumb x:Name="ActivityLogResizeThumb"
                        Height="8"

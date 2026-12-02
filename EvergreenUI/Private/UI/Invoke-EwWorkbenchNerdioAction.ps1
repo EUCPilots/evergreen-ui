@@ -95,8 +95,32 @@ function Invoke-EwWorkbenchNerdioAction {
                 if ([bool](Get-EwFirstPropertyValue -InputObject $State.NerdioDestination -Name 'ApiOnly')) {
                     throw 'A full Nerdio connection with Azure storage is required for pruning.'
                 }
-                $offers = @($State.NerdioPruningOffers)
-                if ($offers.Count -eq 0) { throw 'There are no successful Nerdio publishes available to prune.' }
+                $destination = Get-EwNerdioDestinationIdentity -Context ([PSCustomObject]$State.NerdioDestination)
+                foreach ($name in $destination.Keys) {
+                    if ([string]::IsNullOrWhiteSpace([string]$destination[$name])) {
+                        throw 'The current Nerdio destination is incomplete; reconnect and verify the configured destination.'
+                    }
+                }
+                $offers = @($State.NerdioPruningOffers | Where-Object {
+                        $offerDestination = if ($_ -is [System.Collections.IDictionary]) {
+                            $_['Destination']
+                        } else {
+                            Get-EwFirstPropertyValue -InputObject $_ -Name 'Destination'
+                        }
+                        if ($offerDestination -isnot [System.Collections.IDictionary]) { return $false }
+                        foreach ($name in $destination.Keys) {
+                            if ([string]::IsNullOrWhiteSpace([string]$offerDestination[$name]) -or
+                                [string]$offerDestination[$name] -ine [string]$destination[$name]) {
+                                return $false
+                            }
+                        }
+                        return $true
+                    })
+                $ignoredCount = $State.NerdioPruningOffers.Count - $offers.Count
+                if ($ignoredCount -gt 0) {
+                    Write-EwWorkbenchLog -State $State -Level Warning -Message "Skipped $ignoredCount published app offer(s) with incomplete or different destinations; their recovery records were preserved."
+                }
+                if ($offers.Count -eq 0) { throw 'There are no successful Nerdio publishes for the current destination available to prune.' }
                 $body = {
                     param($Offers)
                     & (Get-Module -Name EvergreenUI) {
@@ -104,8 +128,25 @@ function Invoke-EwWorkbenchNerdioAction {
                         $context = Get-EwNerdioSessionContext
                         foreach ($offer in $Offers) {
                             Assert-EwNerdioRecoveryDestination -Context $context -Destination $offer.Destination
-                            $plan = Get-EwNerdioShellAppVersionPrunePlan -Id $offer.AppId `
-                                -PublishedVersion $offer.PublishedVersion
+                            try {
+                                $plan = Get-EwNerdioShellAppVersionPrunePlan -Id $offer.AppId `
+                                    -PublishedVersion $offer.PublishedVersion -ErrorAction Stop
+                            }
+                            catch {
+                                $message = $_.Exception.Message -replace 'https?://\S+', '[URL omitted]'
+                                $plan = [PSCustomObject]@{
+                                    Id = [string]$offer.AppId
+                                    PublishedVersion = [string]$offer.PublishedVersion
+                                    KeepVersions = 1
+                                    TotalVersions = 0
+                                    VersionNames = [string[]]@()
+                                    VersionDetails = [object[]]@()
+                                    Keep = [string[]]@()
+                                    Remove = [string[]]@()
+                                    Eligible = $false
+                                    Message = "Could not retrieve versions: $message"
+                                }
+                            }
                             $plan | Add-Member -NotePropertyMembers @{
                                 OfferId = [string]$offer.Id
                                 Destination = $offer.Destination

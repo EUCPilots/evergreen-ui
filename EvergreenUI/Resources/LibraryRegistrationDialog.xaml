@@ -1,0 +1,101 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Choose library registration"
+        Width="640"
+        MinWidth="420"
+        MaxWidth="680"
+        MaxHeight="720"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        ThemeMode="System"
+        Background="{DynamicResource ApplicationBackgroundBrush}"
+        Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+    <Window.Resources>
+        <Style x:Key="RegistrationFooterStyle" TargetType="{x:Type Border}">
+            <Setter Property="Background" Value="{DynamicResource LayerFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.WindowBrushKey}}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <ScrollViewer Grid.Row="0"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled"
+                      AutomationProperties.Name="Library registration choices">
+            <StackPanel Margin="24,20">
+                <TextBlock Text="Replace filters or add a new application?"
+                           FontSize="20"
+                           FontWeight="SemiBold"
+                           TextWrapping="Wrap" />
+                <TextBlock x:Name="RegistrationApplicationText" Margin="0,12,0,0" TextWrapping="Wrap" />
+                <TextBlock x:Name="RegistrationLibraryText" Margin="0,4,0,0" TextWrapping="Wrap" />
+                <Label Content="Existing Library registration"
+                       Target="{Binding ElementName=ExistingRegistrationCombo}"
+                       Padding="0" Margin="0,16,0,4" />
+                <ComboBox x:Name="ExistingRegistrationCombo"
+                          DisplayMemberPath="Name"
+                          HorizontalContentAlignment="Stretch"
+                          AutomationProperties.Name="Existing Library registration to replace" />
+                <TextBox x:Name="ExistingRegistrationFilterText"
+                         Margin="0,8,0,0"
+                         MaxHeight="100"
+                         IsReadOnly="True"
+                         TextWrapping="Wrap"
+                         VerticalScrollBarVisibility="Auto"
+                         AutomationProperties.Name="Current saved filters" />
+                <TextBlock Text="Requested filters" FontWeight="SemiBold" Margin="0,16,0,4" />
+                <TextBox x:Name="RequestedRegistrationFilterText"
+                         MaxHeight="100"
+                         IsReadOnly="True"
+                         TextWrapping="Wrap"
+                         VerticalScrollBarVisibility="Auto"
+                         AutomationProperties.Name="Requested Library filters" />
+                <TextBlock Text="Replacement keeps the selected registration's name, Artifacts and other settings. Adding creates an independent registration; overlapping filters can download separate copies. No Artifacts will be downloaded now."
+                           Margin="0,12,0,0" TextWrapping="Wrap" />
+                <StackPanel x:Name="NewRegistrationNamePanel" Visibility="Collapsed" Margin="0,16,0,0">
+                    <Label Content="New Library registration name"
+                           Target="{Binding ElementName=NewRegistrationNameBox}"
+                           Padding="0" Margin="0,0,0,4" />
+                    <TextBox x:Name="NewRegistrationNameBox"
+                             AutomationProperties.Name="New Library registration name" />
+                    <TextBlock x:Name="NewRegistrationFolderText" Margin="0,8,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+                <TextBlock x:Name="RegistrationValidationText"
+                           Margin="0,12,0,0"
+                           TextWrapping="Wrap"
+                           AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+        </ScrollViewer>
+        <Border Grid.Row="1" Style="{StaticResource RegistrationFooterStyle}" Padding="24,12">
+            <WrapPanel HorizontalAlignment="Right">
+                <Button x:Name="CancelLibraryRegistrationButton"
+                        Content="Cancel"
+                        IsDefault="True"
+                        IsCancel="True"
+                        Height="Auto" MinHeight="32"
+                        Padding="12,4" Margin="0,4,8,4" />
+                <Button x:Name="ReplaceLibraryRegistrationButton"
+                        Content="Replace existing filters"
+                        IsEnabled="False"
+                        Height="Auto" MinHeight="32"
+                        Padding="12,4" Margin="0,4,8,4" />
+                <Button x:Name="AddNamedLibraryRegistrationButton"
+                        Content="Add as new application"
+                        Height="Auto" MinHeight="32"
+                        Padding="12,4" Margin="0,4,0,4" />
+            </WrapPanel>
+        </Border>
+    </Grid>
+</Window>

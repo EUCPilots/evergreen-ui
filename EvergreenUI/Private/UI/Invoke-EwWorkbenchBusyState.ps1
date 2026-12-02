@@ -26,6 +26,7 @@ function Invoke-EwWorkbenchBusyState {
             $State.BrowseM365ConfigurationsFolderButton,
             $State.BrowseNerdioDefinitionsFolderButton,
             $State.ClearCompletedQueueButton,
+            $State.ClearQueueButton,
             $State.BrowseLibraryPathButton,
             $State.LoadLibraryButton,
             $State.UpdateLibraryButton,
@@ -53,7 +54,7 @@ function Invoke-EwWorkbenchBusyState {
     Invoke-EwWorkbenchLibraryActionState -State $State
     $maintenanceBusy = $IsBusy -and $State.ActiveJobKind -in @('EvergreenUpdate', 'CacheClear', 'MaintenanceCatalog', 'MaintenanceArtifacts')
     $State.AppSearchBox.IsEnabled = -not $maintenanceBusy
-    $State.ArtifactFiltersPanel.IsEnabled = -not $maintenanceBusy
+    $State.ArtifactFiltersPanel.IsEnabled = -not ($maintenanceBusy -or ($IsBusy -and $State.ActiveJobKind -eq 'LibraryRegistration'))
     $State.PackageDefinitionsListView.IsEnabled = -not $IsBusy
     $State.IntuneDefinitionsPathBox.IsEnabled = -not $IsBusy
     $State.InstallDefinitionsListView.IsEnabled = -not $IsBusy

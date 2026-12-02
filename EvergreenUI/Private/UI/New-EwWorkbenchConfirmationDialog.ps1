@@ -89,5 +89,6 @@ function New-EwWorkbenchConfirmationDialog {
         $null = $defaultButton.Focus()
     }.GetNewClosure())
     Initialize-EwWorkbenchWindowAppearance -Window $dialog
+    Initialize-EwWorkbenchDialogChrome -Window $dialog
     return $dialog
 }

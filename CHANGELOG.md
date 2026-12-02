@@ -1,6 +1,39 @@
 # Changelog
 
-## [2.1.0]
+## [2.2.0]
+
+### Workbench window
+
+- Add an integrated themed title bar that preserves native Windows caption buttons and resizing, keeps the WPF Mica body, and anchors the activity log at the bottom of the window.
+- Extend Mica into the title bar when available, preserving native caption controls and solid themed fallbacks for high contrast, unavailable backdrops, or rejected native caption-fill suppression.
+- Move Workbench branding into the expanded navigation pane and remove the header and navigation borders.
+- Align the activity log with the window's bottom and side spacing.
+
+### Apps and downloads
+
+- Add a Clear queue action that removes all queued downloads when no jobs are active.
+- Reorganize the download queue and destination controls to keep badges and paths readable and limit the destination width.
+- Keep the queue count badge stable as the count changes and the download queue toolbar compact.
+- Route maintenance status messages to the activity log and prevent stale maintenance status actions.
+- Refine the Apps Actions menu with maintenance icons and separators, clarify the Evergreen update label, and use accent styling for Actions.
+- Keep **Clear filters** enabled only when filters or hidden columns can be cleared.
+
+### Library
+
+- Add filtered Library registrations from Apps without downloading or replacing selected artifact rows.
+- Add `Add-EwLibraryApp` for saved filtered registrations, with support for replacement, named variants, `ShouldProcess`, and snapshot-checked manifest updates.
+- Confirm overlapping and duplicate registrations, validate Windows folder names, preview suggested names and folders, and show registrations awaiting a Library update without recorded artifacts.
+- Preserve downloaded artifacts and registration settings when replacing filters for an existing registration.
+
+### Nerdio
+
+- Improve version-pruning previews by showing retrieval failures per app without blocking other previews, filtering saved offers to the current complete destination, and preserving skipped recovery records.
+
+### Dialogs
+
+- Hide PowerShell process icons in Workbench dialogs and use neutral styling for the Library removal Cancel action.
+
+## [2.2.0]
 
 ### Artifact resolution
 

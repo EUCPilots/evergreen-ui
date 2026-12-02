@@ -92,7 +92,6 @@
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button x:Name="CancelLibraryRemovalButton"
                         Content="Cancel"
-                        Style="{DynamicResource AccentButtonStyle}"
                         IsDefault="True"
                         IsCancel="True"
                         MinWidth="104"

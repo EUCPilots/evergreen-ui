@@ -29,7 +29,8 @@ function Invoke-EwWorkbenchJobMonitor {
             ($State.Contains('InstallRefreshPending') -and $State.InstallRefreshPending)
         $definitionsLoadWaiting = $State.ActiveJobKind -eq 'PackageDefinitions' -or
             ($State.Contains('PackageDefinitionsLoadPending') -and $State.PackageDefinitionsLoadPending)
-        $message = "Could not read the active job: $($_.Exception.Message)"
+        $snapshotErrorMessage = $_.Exception.Message
+        $message = "Could not read the active job: $snapshotErrorMessage"
         if ($installRefreshWaiting) {
             $message += ' Local detection refresh pending; waiting for its status.'
         }
@@ -40,7 +41,7 @@ function Invoke-EwWorkbenchJobMonitor {
         if ($installRefreshWaiting -or $definitionsLoadWaiting) {
             return
         }
-        if ($State.ActiveJobKind -in @('NerdioPublish', 'M365', 'EvergreenUpdate', 'CacheClear', 'LibraryRemoval')) {
+        if ($State.ActiveJobKind -in @('NerdioPublish', 'M365', 'EvergreenUpdate', 'CacheClear', 'LibraryRemoval', 'LibraryRegistration')) {
             return
         }
         if ($State.ActiveJobKind -in @('MaintenanceCatalog', 'MaintenanceArtifacts')) {
@@ -62,6 +63,7 @@ function Invoke-EwWorkbenchJobMonitor {
                 catch {
                     Write-EwWorkbenchLog -State $State -Message "Could not remove unusable refresh job ${unavailableJobId}: $($_.Exception.Message)" -Level Warning
                 }
+                Write-EwWorkbenchLog -State $State -Message "$($State.MaintenanceContext.Outcome) Apps STALE: refresh failed: $snapshotErrorMessage" -Level Error
             }
             finally {
                 $State.ActiveJobId = $null
@@ -131,6 +133,9 @@ function Invoke-EwWorkbenchJobMonitor {
     }
     elseif ($kind -eq 'LibraryRemoval') {
         Invoke-EwWorkbenchLibraryJobResult -State $State -Job $job
+    }
+    elseif ($kind -eq 'LibraryRegistration') {
+        Write-Verbose -Message 'EvergreenUI: Deferring library registration result handling until the completed job is released'
     }
     elseif ($null -ne $job.TerminatingError) {
         if ($kind -eq 'Apps') {
@@ -444,6 +449,9 @@ function Invoke-EwWorkbenchJobMonitor {
         $State.IntuneCancellation = $null
     }
     Invoke-EwWorkbenchBusyState -State $State -IsBusy $false
+    if ($kind -eq 'LibraryRegistration') {
+        Invoke-EwWorkbenchLibraryRegistrationResult -State $State -Job $job
+    }
     if ($kind -eq 'IntuneReview') {
         $pending = $State.IntunePendingPublish
         $State.IntunePendingPublish = $null

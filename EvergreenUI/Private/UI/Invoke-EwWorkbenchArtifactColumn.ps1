@@ -98,6 +98,7 @@ function Invoke-EwWorkbenchArtifactColumn {
                 if (-not $eventSource.IsChecked) {
                     $State.ArtifactHiddenColumns.Add($propertyName)
                 }
+                & $State.ModuleInvoker -Name 'Invoke-EwWorkbenchArtifactClearButtonState' -Parameters @{ State = $State }
                 & $State.ModuleInvoker -Name 'Save-EwWorkbenchUiSetting' -Parameters @{
                     State = $State
                     Name = 'ArtifactHiddenColumns'
@@ -108,4 +109,5 @@ function Invoke-EwWorkbenchArtifactColumn {
         }
         $null = $menu.Items.Add($item)
     }
+    Invoke-EwWorkbenchArtifactClearButtonState -State $State
 }
