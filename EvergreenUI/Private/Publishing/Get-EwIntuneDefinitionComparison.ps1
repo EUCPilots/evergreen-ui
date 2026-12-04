@@ -175,7 +175,7 @@ function Get-EwIntuneDefinitionComparison {
             ImportAsUpdate = $false
             IsSelected = $false
         }
-        Set-EwIntuneComparisonTarget -Row $row -AppId $chain.CurrentAppId
+        Set-EwIntuneComparisonTarget -Row $row
         if ($comparisonError) { Write-Verbose -Message "EvergreenUI: '$($row.DefinitionName)' requires review: $comparisonError" }
         $rows.Add($row)
     }

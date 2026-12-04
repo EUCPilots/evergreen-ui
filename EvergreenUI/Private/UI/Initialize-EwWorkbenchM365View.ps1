@@ -22,6 +22,14 @@ function Initialize-EwWorkbenchM365View {
         $State.M365Views[$provider] = $view
         $view.PathBox.Text = [string]$State.Settings.M365DefinitionsPath
         $view.CompanyBox.Text = [string]$State.Settings.M365CompanyName
+        foreach ($suffix in 'ConfigurationCombo', 'ChannelCombo', 'SessionCombo', 'TargetCombo') {
+            $view[$suffix].Add_DropDownOpened({
+                param($eventSource)
+                & $State.ModuleInvoker -Name 'Invoke-EwWorkbenchComboBoxDropDownShadow' -Parameters @{
+                    ComboBox = $eventSource
+                }
+            }.GetNewClosure())
+        }
         $view.ChannelCombo.ItemsSource = [string[]]@(
             'Current', 'MonthlyEnterprise', 'SemiAnnual', 'SemiAnnualPreview', 'CurrentPreview',
             'PerpetualVL2019', 'PerpetualVL2021', 'PerpetualVL2024'
@@ -77,6 +85,14 @@ function Initialize-EwWorkbenchM365View {
     }
     $State.NerdioM365OperationCombo.ItemsSource = [string[]]@('Create', 'Add version')
     $State.NerdioM365OperationCombo.SelectedItem = 'Create'
+    foreach ($comboBox in @($State.NerdioM365OperationCombo, $State.IntuneM365RecoveryCombo)) {
+        $comboBox.Add_DropDownOpened({
+            param($eventSource)
+            & $State.ModuleInvoker -Name 'Invoke-EwWorkbenchComboBoxDropDownShadow' -Parameters @{
+                ComboBox = $eventSource
+            }
+        }.GetNewClosure())
+    }
     $State.NerdioM365OperationCombo.Add_SelectionChanged({
         & $State.ModuleInvoker -Name 'Clear-EwWorkbenchM365Preview' -Parameters @{ State = $State; Provider = 'Nerdio' }
     }.GetNewClosure())

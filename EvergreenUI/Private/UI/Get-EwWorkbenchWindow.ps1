@@ -108,6 +108,59 @@ function Get-EwWorkbenchWindow {
         $navigationBrand.Visibility = if ($compact) { 'Collapsed' } else { 'Visible' }
         $navigationItems.Tag = $compact
     }.GetNewClosure())
+    foreach ($provider in 'Intune', 'Nerdio') {
+        $m365Layout = $window.FindName("${provider}M365Layout")
+        $m365Form = $window.FindName("${provider}M365Form")
+        $m365SummaryPane = $window.FindName("${provider}M365SummaryPane")
+        $rowNames = @("${provider}M365LoadButton", "${provider}M365PreviewBuildButton", "${provider}M365BuildButton")
+        if ($provider -eq 'Intune') {
+            $rowNames += 'IntuneM365TargetsButton', 'IntuneM365RecoveryLoadButton'
+        }
+        else {
+            $rowNames += 'NerdioM365AttestToggle'
+        }
+        $m365Rows = @($rowNames | ForEach-Object { $window.FindName($_).Parent })
+        $updateM365Layout = {
+            if ($m365Layout.ActualWidth -le 0 -or $m365Form.ActualWidth -le 0) {
+                return
+            }
+            $requiredFormWidth = 0
+            foreach ($row in $m365Rows) {
+                if ($row.ActualWidth -le 0) {
+                    continue
+                }
+                $buttonsWidth = 0
+                foreach ($child in $row.Children) {
+                    $buttonsWidth += $child.DesiredSize.Width
+                }
+                $rowWidth = $buttonsWidth + $m365Form.ActualWidth - $row.ActualWidth
+                $requiredFormWidth = [Math]::Max($requiredFormWidth, $rowWidth)
+            }
+            if ($requiredFormWidth -le 0) {
+                return
+            }
+            $requiredWidth = $requiredFormWidth + $m365Form.Margin.Left + $m365Form.Margin.Right +
+                $m365SummaryPane.Width + $m365SummaryPane.Margin.Left + $m365SummaryPane.Margin.Right +
+                [System.Windows.SystemParameters]::VerticalScrollBarWidth
+            $visibility = if ($m365Layout.ActualWidth -lt $requiredWidth) {
+                [System.Windows.Visibility]::Collapsed
+            }
+            else {
+                [System.Windows.Visibility]::Visible
+            }
+            if ($m365SummaryPane.Visibility -ne $visibility) {
+                $m365SummaryPane.Visibility = $visibility
+            }
+        }.GetNewClosure()
+        $m365Layout.Add_SizeChanged({ & $updateM365Layout }.GetNewClosure())
+        $m365Form.Add_SizeChanged({ & $updateM365Layout }.GetNewClosure())
+        foreach ($row in $m365Rows) {
+            $row.Add_SizeChanged({ & $updateM365Layout }.GetNewClosure())
+            foreach ($child in $row.Children) {
+                $child.Add_SizeChanged({ & $updateM365Layout }.GetNewClosure())
+            }
+        }
+    }
     $activityLog = $window.FindName('ActivityLog')
     $resizeLog = {
         param([double]$change)

@@ -336,6 +336,77 @@ Describe 'Packages tabs and local detection freshness' {
         }
     }
 
+    It 'keeps Definitions actions visible while both fields resize with populated text' {
+        InModuleScope EvergreenUI {
+            $state = $script:packagesState
+            $window = $script:packagesWindow
+            $window.WindowStartupLocation = 'Manual'
+            $window.Left = -10000
+            $window.Top = -10000
+            $window.Width = 1200
+            Show-EwWorkbenchView -State $state -View 'Packages'
+            $window.Show()
+            $state.PackageDefinitionsSearchBox.Text = 'Example application definition'
+            $state.IntuneDefinitionsPathBox.Text = 'C:\Definitions\A long folder name\Another long folder name\Packages'
+            $window.UpdateLayout()
+            $wideSearch = $state.PackageDefinitionsSearchBox.ActualWidth
+            $widePath = $state.IntuneDefinitionsPathBox.ActualWidth
+            $window.Width = 960
+            $window.UpdateLayout()
+            $scroll = $state.IntuneDefinitionsPathBox.Parent.Parent.Parent
+            $state.PackageDefinitionsSearchBox.ActualWidth | Should -BeLessThan $wideSearch
+            $state.IntuneDefinitionsPathBox.ActualWidth | Should -BeLessThan $widePath
+            $scroll.ScrollableWidth | Should -Be 0
+            foreach ($button in @($state.BrowseIntuneDefinitionsButton, $state.LoadPackageDefinitionsButton, $state.UpdatePackageDefinitionsButton)) {
+                $position = $button.TranslatePoint([System.Windows.Point]::new($button.ActualWidth, 0), $scroll)
+                $position.X | Should -BeLessOrEqual ($scroll.ViewportWidth + 1)
+            }
+            $window.Width = 1200
+            $window.UpdateLayout()
+            $state.PackageDefinitionsSearchBox.ActualWidth | Should -Be $wideSearch
+            $state.IntuneDefinitionsPathBox.ActualWidth | Should -Be $widePath
+        }
+    }
+
+    It 'keeps Install controls visible while the populated search resizes' {
+        InModuleScope EvergreenUI {
+            $state = $script:packagesState
+            $window = $script:packagesWindow
+            $window.WindowStartupLocation = 'Manual'
+            $window.Left = -10000
+            $window.Top = -10000
+            $window.Width = 1200
+            Show-EwWorkbenchView -State $state -View 'Packages'
+            $state.InstallTab.IsSelected = $true
+            $window.Show()
+            $state.InstallDefinitionsSearchBox.Text = 'Example application definition'
+            $state.InstallDefinitionsCountLabel.Text = '1000 definitions (1000 valid)'
+            $window.UpdateLayout()
+            $wideSearch = $state.InstallDefinitionsSearchBox.ActualWidth
+            $window.Width = 960
+            $window.UpdateLayout()
+            $search = $state.InstallDefinitionsSearchBox
+            $scroll = $window.FindName('InstallActionsPanel').Parent.Parent
+            $search.ActualWidth | Should -BeLessThan $wideSearch
+            $search.ActualWidth | Should -BeGreaterOrEqual 80
+            $scroll.ScrollableWidth | Should -Be 0
+            $previousRight = 0
+            foreach ($control in @($search, $state.InstallDefinitionsCountLabel, $state.HideIncompatibleInstallToggle, $state.ReloadInstallDefinitionsButton, $state.ResolveInstallVersionsButton, $state.InstallSelectedPackagesButton)) {
+                $position = $control.TranslatePoint([System.Windows.Point]::new(0, 0), $scroll)
+                $position.X | Should -BeGreaterOrEqual ($previousRight - 1)
+                $previousRight = $position.X + $control.ActualWidth
+                $previousRight | Should -BeLessOrEqual ($scroll.ViewportWidth + 1)
+            }
+            $toggleRight = $state.HideIncompatibleInstallToggle.TranslatePoint([System.Windows.Point]::new($state.HideIncompatibleInstallToggle.ActualWidth, 0), $scroll).X
+            $reloadLeft = $state.ReloadInstallDefinitionsButton.TranslatePoint([System.Windows.Point]::new(0, 0), $scroll).X
+            ($reloadLeft - $toggleRight) | Should -BeGreaterOrEqual 12
+            $window.Width = 1200
+            $window.UpdateLayout()
+            $search.ActualWidth | Should -Be $wideSearch
+            $search.Text | Should -Be 'Example application definition'
+        }
+    }
+
     It 'places accessible search boxes before the folder and Install count with a usable clear button' {
         InModuleScope EvergreenUI {
             $state = $script:packagesState
@@ -354,8 +425,20 @@ Describe 'Packages tabs and local detection freshness' {
                 $window.UpdateLayout()
                 $search = $case.Search
                 $icon = $window.FindName($case.Icon)
-                $search.Parent.Width | Should -Be 315
-                $search.ActualWidth | Should -BeGreaterThan 300
+                if ($case.Tab -eq $state.DefinitionsTab) {
+                    $search.ActualWidth | Should -BeGreaterOrEqual 80
+                    $search.ActualWidth | Should -BeLessOrEqual 315
+                    $scroll = $state.IntuneDefinitionsPathBox.Parent.Parent.Parent
+                    $scroll.ScrollableWidth | Should -Be 0
+                    foreach ($button in @($state.BrowseIntuneDefinitionsButton, $state.LoadPackageDefinitionsButton, $state.UpdatePackageDefinitionsButton)) {
+                        $buttonPosition = $button.TranslatePoint([System.Windows.Point]::new($button.ActualWidth, 0), $scroll)
+                        $buttonPosition.X | Should -BeLessOrEqual ($scroll.ViewportWidth + 1)
+                    }
+                }
+                else {
+                    $search.ActualWidth | Should -BeGreaterOrEqual 80
+                    $search.ActualWidth | Should -BeLessOrEqual 315
+                }
                 [System.Windows.Automation.AutomationProperties]::GetName($search) | Should -Be $case.Name
                 $icon.IsHitTestVisible | Should -BeFalse
                 $search.Text | Should -BeNullOrEmpty
@@ -426,6 +509,16 @@ Describe 'Packages tabs and local detection freshness' {
                                 $buttonPosition.X | Should -BeGreaterThan ($separatorPosition.X + $actionSeparator.ActualWidth)
                                 $actionSeparator.ActualHeight | Should -BeGreaterThan 0
                                 $actionSeparator.Background | Should -Be $window.TryFindResource('ControlStrokeColorDefaultBrush')
+                                $scroll.ScrollToLeftEnd()
+                                $window.UpdateLayout()
+                            }
+                            elseif ($size -eq 22 -and $case.Tab -eq $state.InstallTab) {
+                                $scroll = $window.FindName('InstallActionsPanel').Parent.Parent
+                                $scroll.ScrollableWidth | Should -BeGreaterThan 0
+                                $scroll.ScrollToRightEnd()
+                                $window.UpdateLayout()
+                                $position = $state.InstallSelectedPackagesButton.TranslatePoint([System.Windows.Point]::new($state.InstallSelectedPackagesButton.ActualWidth, 0), $scroll)
+                                $position.X | Should -BeLessOrEqual ($scroll.ViewportWidth + 1)
                                 $scroll.ScrollToLeftEnd()
                                 $window.UpdateLayout()
                             }

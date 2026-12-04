@@ -446,6 +446,12 @@ function Initialize-EwWorkbenchView {
     }.GetNewClosure())
 
     $State.ThemeCombo.SelectedItem = [string]$State.Settings.Theme
+    $State.ThemeCombo.Add_DropDownOpened({
+        param($eventSource)
+        & $State.ModuleInvoker -Name 'Invoke-EwWorkbenchComboBoxDropDownShadow' -Parameters @{
+            ComboBox = $eventSource
+        }
+    }.GetNewClosure())
     $State.ThemeCombo.Add_SelectionChanged({
         $themeName = [string]$State.ThemeCombo.SelectedItem
         if ([string]::IsNullOrWhiteSpace($themeName)) {

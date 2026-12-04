@@ -18,7 +18,7 @@ function Assert-EwIntunePublishPlan {
         Where-Object { $_.RowType -eq 'Definition' -and $_.DefinitionPath -eq $Item.DefinitionPath })
     if ($rows.Count -ne 1) { throw 'The Intune match changed. Refresh the comparison and confirm a new import plan.' }
     $row = $rows[0]
-    if (-not $row.RelationshipsVerified -and $Item.IntuneAppId -and $Item.IntuneAppId -in @($row.MatchingApps | ForEach-Object IntuneAppId)) {
+    if ($Item.IntuneAppId) {
         Set-EwIntuneComparisonTarget -Row $row -AppId $Item.IntuneAppId
     }
     $properties = @('AvailableVersion', 'AvailableURI', 'MatchSnapshot', 'IntuneAppId', 'IntuneVersion', 'PSPackageFactoryGuid', 'Architecture', 'RequirementArchitecture', 'AssignmentSummary')

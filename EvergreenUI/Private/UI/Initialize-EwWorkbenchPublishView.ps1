@@ -12,6 +12,14 @@ function Initialize-EwWorkbenchPublishView {
     $State.IntuneComparison = @()
     $State.IntuneComparisonRoot = ''
     $State.IntuneComparisonLoaded = $false
+    foreach ($comboBox in @($State.IntuneInventoryViewCombo, $State.IntunePredecessorCombo)) {
+        $comboBox.Add_DropDownOpened({
+            param($eventSource)
+            & $State.ModuleInvoker -Name 'Invoke-EwWorkbenchComboBoxDropDownShadow' -Parameters @{
+                ComboBox = $eventSource
+            }
+        }.GetNewClosure())
+    }
     $State.IntuneResults = [System.Collections.ObjectModel.ObservableCollection[object]]::new()
     $State.IntunePublishResultsListView.ItemsSource = $State.IntuneResults
     $State.IntuneCancellation = $null

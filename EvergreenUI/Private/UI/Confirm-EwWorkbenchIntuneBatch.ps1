@@ -24,9 +24,9 @@ function Confirm-EwWorkbenchIntuneBatch {
     $blocks = foreach ($item in $Selection) {
         $relationship = if ($item.IntuneAppId) {
             "The new app will supersede '$($item.IntuneDisplayName)', version $($item.IntuneVersion). Predecessor app ID: $($item.IntuneAppId)."
-        } else { 'This is the first matching import. No existing app will be superseded.' }
+        } else { 'No predecessor selected. No existing app will be superseded.' }
         $assignment = if ($update) {
-            'Required for All Devices. File or Registry application-presence requirements restrict eligibility to existing installations. Definition assignments are not copied.'
+            'Required for All Devices. File or Registry application-presence and version or custom requirements restrict eligibility to existing installations. Definition assignments are not copied.'
         } else { "Definition assignments: $($item.AssignmentSummary). Required assignments can install on targeted devices without the application; available assignments offer it to targeted users." }
         "$($item.DefinitionName)`n" +
             "Create a new Win32 app: version $($item.AvailableVersion), artifact $($item.Architecture), allowed devices $($item.RequirementArchitecture).`n" +

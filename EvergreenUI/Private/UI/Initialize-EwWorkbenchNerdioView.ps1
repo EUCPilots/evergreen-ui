@@ -17,6 +17,7 @@ function Initialize-EwWorkbenchNerdioView {
     $State.NerdioRecoveryError = ''
     $State.NerdioSelectedPrunePlans = @()
     $State.NerdioPruneSelectionId = ''
+    Sync-EwWorkbenchNerdioConnectionIndicator -State $State
     $State.NerdioSettingControls = @{
         NerdioTenantId = $State.NerdioTenantIdBox
         NmeSubscriptionId = $State.NmeSubscriptionIdBox
@@ -28,6 +29,14 @@ function Initialize-EwWorkbenchNerdioView {
         NmeResourceGroup = $State.NmeResourceGroupCombo
         NmeStorageAccount = $State.NmeStorageAccountCombo
         NmeContainer = $State.NmeContainerCombo
+    }
+    foreach ($name in 'NmeResourceGroup', 'NmeStorageAccount', 'NmeContainer') {
+        $State.NerdioSettingControls[$name].Add_DropDownOpened({
+            param($eventSource)
+            & $State.ModuleInvoker -Name 'Invoke-EwWorkbenchComboBoxDropDownShadow' -Parameters @{
+                ComboBox = $eventSource
+            }
+        }.GetNewClosure())
     }
     foreach ($name in $State.NerdioSettingControls.Keys) {
         $control = $State.NerdioSettingControls[$name]

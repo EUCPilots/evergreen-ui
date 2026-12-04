@@ -30,7 +30,7 @@ function Publish-EwM365NerdioApp {
         [System.Threading.CancellationToken]$CancellationToken = [System.Threading.CancellationToken]::None
     )
 
-    if (-not $PSCmdlet.ShouldProcess($Plan.Name, 'Build and publish Microsoft 365 Nerdio Shell App')) { return }
+    if (-not $PSCmdlet.ShouldProcess($Plan.Name, 'Build and import Microsoft 365 Nerdio Shell App')) { return }
     $result = [PSCustomObject]@{
         Succeeded = $false; Status = 'Failed'; PackagePath = ''; Version = [string]$Plan.BuildPlan.OfficeVersion
         AppId = [string]$Plan.ShellAppId; JobId = ''; BlobName = ''; Error = ''

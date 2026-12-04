@@ -40,5 +40,6 @@ function Clear-EwWorkbenchNerdioComparison {
             Clear-EwWorkbenchM365Preview -State $State -Provider 'Nerdio'
         }
     }
+    Sync-EwWorkbenchNerdioConnectionIndicator -State $State
     Invoke-EwWorkbenchNerdioBusyState -State $State
 }

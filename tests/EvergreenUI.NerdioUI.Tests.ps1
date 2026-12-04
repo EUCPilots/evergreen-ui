@@ -208,7 +208,12 @@ Describe 'Nerdio WPF view' {
                 (Get-EwNerdioSessionContext).SessionId | Should -Be 'session'
                 $state.NerdioDestination.SessionId | Should -Be 'session'
                 $state.CompareNerdioButton.IsEnabled | Should -BeFalse
+                $state.NerdioApiConnectionIndicator.Fill.Color.ToString() | Should -Be '#FF2DA44E'
+                $state.NerdioAzureConnectionIndicator.Fill.Color.ToString() | Should -Be '#FF2DA44E'
                 $state.NerdioConnectionStatusLabel.Text | Should -Match 'Nerdio API connected: nme.test'
+                Clear-EwWorkbenchNerdioComparison -State $state -AzureChanged $true -ConnectionChanged $true
+                $state.NerdioApiConnectionIndicator.Fill.Color.ToString() | Should -Be '#FFCF222E'
+                $state.NerdioAzureConnectionIndicator.Fill.Color.ToString() | Should -Be '#FFCF222E'
             }
             finally {
                 $script:ewNerdioSession.Context = $originalContext
@@ -513,16 +518,24 @@ Describe 'Nerdio WPF view' {
                 $window.Show()
                 $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
                 $tabs = $state.NerdioPanel.Children[0]
-                @($tabs.Items | ForEach-Object { $_.Header }) | Should -Be @('Shell Apps', 'Microsoft 365 Apps', 'Settings')
+                @($tabs.Items | ForEach-Object { $_.Header }) | Should -Be @('Shell Apps', 'Microsoft 365 Apps', 'Connect')
                 $tabs.SelectedIndex | Should -Be 0
                 $setup = $window.FindName('NerdioSetupScrollViewer')
                 $tabs.Items[2].Content | Should -Be $setup.Parent
-                @($setup.Content.Children | Where-Object { $_ -is [System.Windows.Controls.Expander] } | ForEach-Object { $_.Header }) |
-                Should -Be @('Nerdio Manager API setup', 'Azure storage setup')
-                $apiSetup = @($setup.Content.Children | Where-Object { $_ -is [System.Windows.Controls.Expander] })[0]
+                $setupExpanders = @($setup.Content.Children | Where-Object { $_ -is [System.Windows.Controls.Expander] })
+                @($setupExpanders | ForEach-Object { $_.Header.Children[1].Text }) |
+                    Should -Be @('Nerdio Manager API setup', 'Azure storage setup')
+                $apiSetup = $setupExpanders[0]
+                $apiSetup.Header.Children[0] | Should -Be $state.NerdioApiConnectionIndicator
+                $setupExpanders[1].Header.Children[0] | Should -Be $state.NerdioAzureConnectionIndicator
                 $apiSetup.Content.Children.Contains($state.NmeHostBox) | Should -BeTrue
                 $setup.Content.Children.Contains($state.NerdioTenantIdBox) | Should -BeTrue
-                $setup.Content.Children.Contains($state.SaveNerdioSetupButton) | Should -BeTrue
+                $setupActions = $state.SaveNerdioSetupButton.Parent
+                $setupActions | Should -BeOfType ([System.Windows.Controls.WrapPanel])
+                $setupActions | Should -Be $state.DisconnectNerdioButton.Parent
+                $setupActions.Children[0] | Should -Be $state.SaveNerdioSetupButton
+                $setupActions.Children[1] | Should -Be $state.DisconnectNerdioButton
+                $setup.Content.Children.Contains($setupActions) | Should -BeTrue
                 $shellApps = $state.NerdioComparisonListView.Parent
                 $tabs.Items[0].Content | Should -Be $shellApps
                 $pathPanel = $window.FindName('NerdioDefinitionsPathPanel')
@@ -745,15 +758,16 @@ Describe 'Nerdio WPF view' {
                 $tabs = $state.NerdioPanel.Children[0]
                 $tabs.SelectedIndex = 2
                 $setup = $window.FindName('NerdioSetupScrollViewer')
+                $window.FindName('NerdioSettingsConnectionStatusLabel') | Should -BeNullOrEmpty
+                $state.NerdioApiConnectionIndicator.Fill.Color.ToString() | Should -Be '#FFCF222E'
+                $state.NerdioAzureConnectionIndicator.Fill.Color.ToString() | Should -Be '#FFCF222E'
                 foreach ($section in $setup.Content.Children) {
                     if ($section -is [System.Windows.Controls.Expander]) { $section.IsExpanded = $true }
                 }
                 foreach ($mode in 'Light', 'Dark') {
                     $window.ThemeMode = [System.Windows.ThemeMode]::$mode
-                    $state.NerdioConnectionStatusLabel.Text = "Connection status in $mode"
                     $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
                     $window.UpdateLayout()
-                    $window.FindName('NerdioSettingsConnectionStatusLabel').Text | Should -Be "Connection status in $mode"
                     $setup.ExtentHeight | Should -BeGreaterThan $setup.ViewportHeight
                     $setup.ScrollToBottom()
                     $window.UpdateLayout()

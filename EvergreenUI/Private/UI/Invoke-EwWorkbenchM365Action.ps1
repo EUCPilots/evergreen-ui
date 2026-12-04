@@ -135,7 +135,7 @@ function Invoke-EwWorkbenchM365Action {
                 }
                 if ($Action -eq 'Publish') {
                     $answer = Confirm-EwWorkbenchM365Action -Window $State.Window `
-                        -Message "$($view.PreviewText.Text)`n`nOutput: $output`n`nBuild and publish this confirmed selection?" `
+                        -Message "$($view.PreviewText.Text)`n`nOutput: $output`n`nBuild and import this confirmed selection?" `
                         -Title 'Confirm Microsoft 365 publishing'
                     if (-not $answer) { return }
                 }

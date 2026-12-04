@@ -403,7 +403,7 @@ Describe 'Evergreen Workbench WPF shell' {
                         @{ Name = 'RemoveLibraryVersionsButton'; Glyph = [char]0xE74D; Label = 'Remove versions' }
                         @{ Name = 'LoadPackageDefinitionsButton'; Glyph = [char]0xE72C; Label = 'Reload definitions' }
                         @{ Name = 'ReloadInstallDefinitionsButton'; Glyph = [char]0xE72C; Label = 'Reload definitions' }
-                        @{ Name = 'PublishIntuneUpdateButton'; Glyph = [char]0xE8B5; Label = 'Import update for existing installations...' }
+                        @{ Name = 'PublishIntuneUpdateButton'; Glyph = [char]0xE8B5; Label = 'Import as update package...' }
                     )) {
                     $content = $window.FindName($case.Name).Content
                     $content.Children[0].Text | Should -Be ([string]$case.Glyph)
@@ -544,6 +544,84 @@ Describe 'Evergreen Workbench WPF shell' {
         }
     }
 
+    It 'applies enabled and disabled theme colors to icon buttons and the queue toggle' -Skip:$isGitHubRunner {
+        InModuleScope EvergreenUI {
+            $source = Get-EwWorkbenchWindow
+            $window = [System.Windows.Window]::new()
+            $window.WindowStartupLocation = 'Manual'
+            $window.Left = -10000
+            $window.Top = -10000
+            $panel = [System.Windows.Controls.StackPanel]::new()
+            $window.Content = $panel
+            try {
+                $names = @(
+                    'EvergreenMenuButton', 'ClearArtifactFiltersButton', 'ShowArtifactColumnsButton',
+                    'ExportArtifactsButton', 'AddToLibraryButton', 'ChangeDownloadPathButton',
+                    'DownloadNowButton', 'ClearQueueButton', 'DownloadTrayActionButton',
+                    'RemoveLibraryAppButton', 'RemoveLibraryVersionsButton', 'LoadPackageDefinitionsButton',
+                    'ReloadInstallDefinitionsButton', 'PublishIntuneUpdateButton'
+                )
+                $buttons = foreach ($name in $names) {
+                    $button = $source.FindName($name)
+                    $button.Parent.Children.Remove($button)
+                    $null = $panel.Children.Add($button)
+                    $button
+                }
+                $toggle = $source.FindName('DownloadTrayToggleButton')
+                $toggle.Parent.Children.Remove($toggle)
+                $null = $panel.Children.Add($toggle)
+                $window.Show()
+
+                foreach ($mode in 'Light', 'Dark') {
+                    $window.ThemeMode = [System.Windows.ThemeMode]::$mode
+                    foreach ($button in $buttons) {
+                        foreach ($enabled in $true, $false) {
+                            $button.IsEnabled = $enabled
+                            $window.UpdateLayout()
+                            $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                            $foreground = if ($enabled) {
+                                $button.Foreground
+                            }
+                            elseif ($button -eq $buttons[0]) {
+                                $window.TryFindResource('TextOnAccentFillColorDisabledBrush')
+                            }
+                            else {
+                                $window.TryFindResource('TextFillColorDisabledBrush')
+                            }
+                            foreach ($text in $button.Content.Children) {
+                                $text.Foreground | Should -Be $foreground -Because "$($button.Name) should use the $mode theme color when enabled is $enabled"
+                            }
+                        }
+                    }
+                    $buttons[0].Style | Should -Be $window.TryFindResource('AccentButtonStyle')
+                    $toggle.IsChecked = $false
+                    $toggle.IsEnabled = $false
+                    $window.UpdateLayout()
+                    $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    $border = $toggle.Template.FindName('ContentBorder', $toggle)
+                    $disabledBackground = $border.Background
+                    $toggle.IsChecked = $true
+                    $window.UpdateLayout()
+                    $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    $border.Background.ToString() | Should -Be $disabledBackground.ToString()
+                    foreach ($text in $toggle.Content.Children) {
+                        $text.Foreground | Should -Be $window.TryFindResource('TextFillColorDisabledBrush')
+                    }
+                    $toggle.IsEnabled = $true
+                    $window.UpdateLayout()
+                    $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    foreach ($text in $toggle.Content.Children) {
+                        $text.Foreground | Should -Be $window.TryFindResource('TextFillColorPrimaryBrush')
+                    }
+                }
+            }
+            finally {
+                $window.Close()
+                $source.Close()
+            }
+        }
+    }
+
     It 'disables menu shadows for high contrast and the system shadow setting' {
         InModuleScope EvergreenUI {
             $xamlPath = Join-Path -Path (Split-Path -Path $script:ewModulePath -Parent) -ChildPath 'Resources\EvergreenWorkbench.xaml'
@@ -590,6 +668,120 @@ Describe 'Evergreen Workbench WPF shell' {
                 }
             }
             finally {
+                $window.Close()
+            }
+        }
+    }
+
+    It 'matches Intune and Microsoft 365 dropdown shadows to the Apps Columns menu' -Skip:($env:GITHUB_ACTIONS -eq 'true') {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            $columnsMenu = $null
+            $registrationDialog = $null
+            try {
+                $window.WindowStartupLocation = 'Manual'
+                $window.Left = -10000
+                $window.Top = -10000
+                $window.Show()
+                $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                $columnsMenu = $state.ShowArtifactColumnsButton.ContextMenu
+                $columnsMenu.PlacementTarget = $state.ShowArtifactColumnsButton
+                $columnsMenu.IsOpen = $true
+                $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                $columnsMenu.UpdateLayout()
+
+                $module = Get-Module -Name EvergreenUI
+                $assertPopupShadow = {
+                    param($comboBox, [bool]$Open = $true)
+                    try {
+                        if ($Open) {
+                            $comboBox.IsDropDownOpen = $true
+                        }
+                        else {
+                            & $module {
+                                param($Control)
+                                Invoke-EwWorkbenchComboBoxDropDownShadow -ComboBox $Control
+                            } $comboBox
+                        }
+                        $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                        $popup = $comboBox.Template.FindName('PART_Popup', $comboBox)
+                        $popup | Should -BeOfType ([System.Windows.Controls.Primitives.Popup])
+                        if ($Open) { $popup.IsOpen | Should -BeTrue }
+                        $popup.Child.UpdateLayout()
+                        $popup.Child.MinWidth | Should -Be $comboBox.ActualWidth
+
+                        if (-not [System.Windows.SystemParameters]::HighContrast -and
+                            [System.Windows.SystemParameters]::DropShadow) {
+                            $popup.Child.Effect | Should -BeOfType ([System.Windows.Media.Effects.DropShadowEffect])
+                            $popup.Child.Effect.BlurRadius | Should -Be $columnsMenu.Effect.BlurRadius
+                            $popup.Child.Effect.Direction | Should -Be $columnsMenu.Effect.Direction
+                            $popup.Child.Effect.Opacity | Should -Be $columnsMenu.Effect.Opacity
+                            $popup.Child.Effect.ShadowDepth | Should -Be $columnsMenu.Effect.ShadowDepth
+                            $popup.Child.Margin | Should -Be $columnsMenu.Margin
+                        }
+                        else {
+                            $popup.Child.Effect | Should -BeNullOrEmpty
+                            $popup.Child.Margin | Should -Be ([System.Windows.Thickness]::new(0))
+                        }
+                    }
+                    finally {
+                        $comboBox.IsDropDownOpen = $false
+                    }
+                }.GetNewClosure()
+
+                $state.IntunePanel.Visibility = 'Visible'
+                $state.NerdioPanel.Visibility = 'Visible'
+                $selectors = @(
+                    @{ ComboBox = $state.IntuneInventoryViewCombo; TabControl = $window.FindName('IntuneTabControl'); TabIndex = 0 }
+                    @{ ComboBox = $state.M365Views.Intune.ConfigurationCombo; TabControl = $window.FindName('IntuneTabControl'); TabIndex = 1 }
+                    @{ ComboBox = $state.M365Views.Nerdio.ConfigurationCombo; TabControl = $window.FindName('NerdioTabControl'); TabIndex = 1 }
+                    @{ ComboBox = $state.LibraryPathBox; Panel = $state.LibraryPanel }
+                    @{ ComboBox = $state.ThemeCombo; Panel = $state.SettingsPanel }
+                    @{ ComboBox = $state.NmeResourceGroupCombo; TabControl = $window.FindName('NerdioTabControl'); TabIndex = 2; Panel = $state.NerdioPanel; ExpandParent = $true }
+                    @{ ComboBox = $state.NmeStorageAccountCombo; TabControl = $window.FindName('NerdioTabControl'); TabIndex = 2; Panel = $state.NerdioPanel; ExpandParent = $true }
+                    @{ ComboBox = $state.NmeContainerCombo; TabControl = $window.FindName('NerdioTabControl'); TabIndex = 2; Panel = $state.NerdioPanel; ExpandParent = $true }
+                )
+
+                foreach ($selector in $selectors) {
+                    if ($selector.ContainsKey('Panel')) { $selector.Panel.Visibility = 'Visible' }
+                    if ($selector.ContainsKey('TabControl')) {
+                        $selector.TabControl.SelectedIndex = $selector.TabIndex
+                    }
+                    $comboBox = $selector.ComboBox
+                    if ($selector.ContainsKey('ExpandParent')) {
+                        $ancestor = $comboBox
+                        while ($ancestor -isnot [System.Windows.Controls.Expander]) {
+                            $ancestor = [System.Windows.LogicalTreeHelper]::GetParent($ancestor)
+                        }
+                        $ancestor.IsExpanded = $true
+                    }
+                    if ($null -eq $comboBox.ItemsSource -and $comboBox.Items.Count -eq 0) {
+                        $comboBox.ItemsSource = [object[]]@([PSCustomObject]@{
+                            FileName = 'example.xml'; Name = 'Example'; Id = 'example'
+                        })
+                    }
+                    $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    $window.UpdateLayout()
+                    & $assertPopupShadow $comboBox
+                }
+
+                $registrationDialog = New-EwWorkbenchLibraryRegistrationDialog -Owner $window -Plan ([PSCustomObject]@{
+                    EvergreenApp = 'Example'
+                    Path = 'C:\Library'
+                    Filter = 'Name -eq "Example"'
+                    OccupiedNames = @('Example')
+                    SuggestedName = 'Example New'
+                    Registrations = @([PSCustomObject]@{ Name = 'Example'; Filter = 'Name -eq "Example"' })
+                })
+                $registrationDialog.Show()
+                $registrationDialog.Activate()
+                $registrationDialog.UpdateLayout()
+                & $assertPopupShadow $registrationDialog.FindName('ExistingRegistrationCombo') $false
+                $registrationDialog.Close()
+            }
+            finally {
+                if ($null -ne $registrationDialog) { $registrationDialog.Close() }
+                if ($null -ne $columnsMenu) { $columnsMenu.IsOpen = $false }
                 $window.Close()
             }
         }
@@ -784,9 +976,9 @@ Describe 'Evergreen Workbench WPF shell' {
                 $window.FindName('IntunePanel').Visibility = 'Visible'
                 $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
                 $window.UpdateLayout()
-                $window.FindName('PublishSelectedIntuneButton').Content | Should -Be 'Import for deployment...'
+                $window.FindName('PublishSelectedIntuneButton').Content | Should -Be 'Import as install package...'
                 $window.FindName('PublishIntuneUpdateButton').Content.Children[1].Text |
-                    Should -Be 'Import update for existing installations...'
+                    Should -Be 'Import as update package...'
                 $window.FindName('IntuneComparisonListView').GetType().Name | Should -Be 'ListView'
             }
             finally {
@@ -815,7 +1007,12 @@ Describe 'Evergreen Workbench WPF shell' {
                 $expectedGlyphs = @{
                     PackagesPanel = @{ Definitions = 0xE8A5; Install = 0xE896 }
                     IntunePanel   = @{ 'Win32 apps' = 0xECAA; 'Microsoft 365 Apps' = 0xE71D }
-                    NerdioPanel   = @{ 'Shell Apps' = 0xE756; 'Microsoft 365 Apps' = 0xE71D; Settings = 0xE713 }
+                    NerdioPanel   = @{
+                        'Shell Apps' = 0xE756
+                        'Microsoft 365 Apps' = 0xE71D
+                        Settings = 0xE713
+                        Connect = 0xE8CE
+                    }
                 }
                 foreach ($pageName in 'NerdioPanel', 'IntunePanel', 'PackagesPanel', 'NerdioPanel') {
                     $window.FindName('AppsPanel').Visibility = 'Collapsed'
@@ -2330,6 +2527,8 @@ Describe 'Evergreen Workbench WPF shell' {
                     $previousBottom = 0
                     $center = $null
                     $rows = 1
+                    $rowElements = @()
+                    $rowDetails = @()
                     foreach ($element in $elements) {
                         $element.IsVisible | Should -BeTrue -Because "the action row is visible when the queue is $phase"
                         $element.ActualWidth | Should -BeGreaterThan 0
@@ -2337,11 +2536,14 @@ Describe 'Evergreen Workbench WPF shell' {
                         $elementCenter = $position.Y + ($element.ActualHeight / 2)
                         if ($null -ne $center -and $elementCenter -gt ($center + 1)) {
                             [Math]::Round($position.Y - $previousBottom, 1) | Should -BeGreaterOrEqual -0.5
+                            $rowDetails += ($rowElements -join ', ')
+                            $rowElements = @()
                             $previousRight = 0
                             $previousBottom = 0
                             $center = $null
                             $rows++
                         }
+                        $rowElements += "$($element.Name)=$([Math]::Round($element.ActualWidth, 1))"
                         [Math]::Round($position.X - $previousRight, 1) | Should -BeGreaterOrEqual 0
                         $previousRight = $position.X + $element.ActualWidth
                         [Math]::Round($previousRight - $state.AppsPanel.ActualWidth, 1) | Should -BeLessOrEqual 0
@@ -2372,6 +2574,7 @@ Describe 'Evergreen Workbench WPF shell' {
                             $element.ActualWidth | Should -BeGreaterOrEqual ($contentSize.Width + $element.Padding.Left + $element.Padding.Right)
                         }
                     }
+                    $rowDetails += ($rowElements -join ', ')
                     if ($WindowWidth -eq 960 -and $FontSize -ge 24) {
                         if ($phase -eq 'Empty') {
                             $rows | Should -BeGreaterThan 0
@@ -2382,7 +2585,10 @@ Describe 'Evergreen Workbench WPF shell' {
                     }
                     if ($FontSize -eq 12) {
                         $expectedRows = if ($phase -eq 'Empty') { 1 } else { 2 }
-                        $rows | Should -Be $expectedRows -Because 'the requested action groups use the applicable rows'
+                        $panelWidth = [Math]::Round($state.AppsPanel.ActualWidth, 1)
+                        $destinationWidth = [Math]::Round($state.DownloadDestinationText.ActualWidth, 1)
+                        $layoutDetails = "panel width $panelWidth; destination width $destinationWidth; rows: $($rowDetails -join '; ')"
+                        $rows | Should -Be $expectedRows -Because "the requested action groups use the applicable rows ($layoutDetails)"
                     }
 
                     if ($phase -eq 'Collapsed') {
@@ -4964,6 +5170,7 @@ Import-Module -Name '$modulePath' -Force
                 $state.Queue.Add([PSCustomObject]@{ Id = 'pending'; Status = 'Pending'; Version = '1.0' })
                 $state.DownloadTrayPanel.Visibility.ToString() | Should -Be 'Visible'
                 $state.DownloadTrayToggleLabel.Text | Should -Match '1 pending'
+                $state.DownloadTrayToggleButton.ToolTip | Should -Be $state.DownloadTrayToggleLabel.Text
                 $state.DownloadTrayToggleIcon.Text | Should -Be ([string][char]0xE890)
                 $state.DownloadTrayActionLabel.Text | Should -Be 'Download queue'
                 [System.Windows.Automation.AutomationProperties]::GetName($state.DownloadTrayActionButton) |
@@ -4977,6 +5184,7 @@ Import-Module -Name '$modulePath' -Force
                 $state.DownloadTrayGridSplitter.Visibility.ToString() | Should -Be 'Visible'
                 $state.DownloadTrayToggleIcon.Text | Should -Be ([string][char]0xED1A)
                 $state.DownloadTrayToggleLabel.Text | Should -Match '^Hide queue'
+                $state.DownloadTrayToggleButton.ToolTip | Should -Be $state.DownloadTrayToggleLabel.Text
                 $state.Queue[0].Status = 'Downloading'
                 $state.ActiveJobId = 'running'
                 $state.ActiveJobKind = 'Downloads'
@@ -5822,9 +6030,10 @@ Describe 'Workbench Settings and About' {
                 $window.UpdateLayout()
                 $scroll = $state.SettingsPanel.Children[0]
                 $scroll.ScrollableHeight | Should -BeGreaterThan 0
-                $scroll.ScrollToEnd()
-                $window.UpdateLayout()
                 $button = $state.OpenNerdioDefinitionsFolderButton
+                $button.BringIntoView()
+                $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                $window.UpdateLayout()
                 $position = $button.TranslatePoint([System.Windows.Point]::new(0, 0), $scroll)
                 $position.X | Should -BeGreaterOrEqual 0
                 ($position.X + $button.ActualWidth) | Should -BeLessOrEqual $scroll.ActualWidth

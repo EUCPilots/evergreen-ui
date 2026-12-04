@@ -15,7 +15,7 @@ The module exposes a headless PowerShell API and a WPF desktop interface. Import
 | Apps | Browse Evergreen applications, inspect and filter available artifacts, and queue downloads across applications. |
 | Library | Read, update, inspect, and selectively remove applications or artifacts in a local Evergreen library. |
 | Packages | Load App.json definitions, update them, check local detection, resolve installers, and install packages locally. |
-| Microsoft Intune | Compare definitions with Intune Win32 apps, build and publish packages, and manage supersedence. |
+| Microsoft Intune | Compare definitions with Intune Win32 apps, Build and import packages, and manage supersedence. |
 | Nerdio Manager | Connect Azure and Nerdio, compare Shell Apps, publish versions, and preview or prune retained versions. |
 | Settings | Save download, library, package, Microsoft 365, and Nerdio folder and connection settings. |
 | About | Review Workbench metadata and local dependency status. |
@@ -52,11 +52,15 @@ Choose **Compare definitions** on the Intune Win32 apps page. The flat list show
 
 Comparison reads current Intune inventory and batches relationship requests. Browsing reuses the existing definition-hash-validated Artifact cache for up to 24 hours instead of querying each application again. Import review always refreshes the available versions before confirmation.
 
-Select definitions using their checkboxes, then choose **Import for deployment** to use their definition assignments or **Import update for existing installations** to assign updates as required to All Devices. Update imports retain configured custom requirements or generate comparable requirements, and additionally require the application's detected file or Registry value to exist. MSI-only or script-only detection cannot establish this safeguard and blocks update import. It does not block ordinary deployment.
+Select definitions using their checkboxes, then choose **Import as install package** to use their definition assignments or **Import as update package** to assign updates as required to All Devices. Update imports retain configured custom requirements or generate comparable requirements, and additionally require the application's detected file or Registry value to exist. MSI-only or script-only detection cannot establish this safeguard and blocks update import. It does not block ordinary deployment.
 
-Each batch has one intent. Already-imported or older versions are blocked, missing or uncomparable versions require review, and ambiguous matches require an explicit predecessor selection. A background review refreshes available versions for only the selected definitions and checks their current Intune targets before one human-readable confirmation explains app creation, assignments and supersedence. Root-wide duplicate GUID checks remain active. Changes during building stop the affected import and require a new review. Earlier apps are not deleted; partial outcomes retain the created app ID and allow supersedence retry without importing another copy.
+Both actions can publish independently of other Intune apps, including when matching apps already exist. An update app can update applications installed manually or through another management tool. Predecessor selection is optional; supersedence is created only when you explicitly select a predecessor.
+
+Each batch has one intent. Already-imported or older versions are blocked, and missing or uncomparable versions require review. A background review refreshes available versions for only the selected definitions and checks their current Intune targets before one human-readable confirmation explains app creation, assignments and optional supersedence. Root-wide duplicate GUID checks remain active. Changes during building stop the affected import and require a new review. Earlier apps are not deleted; partial outcomes retain the created app ID and allow supersedence retry without importing another copy.
 
 For headless comparison, use `Compare-EwIntuneApp -DefinitionView` for the same definition-focused data and `-NoCache` to refresh Artifact resolution. Add `-SelectedDefinitionPath` with definition file paths to resolve only those definitions while retaining root-wide duplicate GUID validation; this omits Intune-only inventory rows. Its default output remains the existing app-oriented comparison. `Get-EwIntuneApp -IncludeUnmanaged` includes other Win32 apps for inventory review.
+
+For `Publish-EwIntuneBatch`, DefinitionView rows use the explicitly selected predecessor. With legacy app-oriented comparison rows, set `PreviousAppId` to the matching app's `IntuneAppId` only when supersedence is intended; `IntuneAppId` alone does not select a predecessor.
 
 Local installation requires separate approval for a missing requirement, x64 emulation on ARM64, or unknown Artifact architecture on ARM64. For unattended use, explicitly supply `-AllowMissingArchitectureRequirement`, `-AllowX64OnArm64`, and/or `-AllowUnknownArchitectureOnArm64` as needed. `-Confirm:$false` alone does not approve these warnings, and a non-interactive call without the required opt-in throws. Results report `Installed`, `Failed`, `Blocked`, or `Skipped`; `-WhatIf` does not resolve or download an Artifact.
 
@@ -154,7 +158,7 @@ Settings shows the saved Download, Library, Packages definitions, Microsoft 365 
 
 About shows Workbench metadata and local dependency status. Installed versions are the highest versions discoverable locally; loaded versions are those in the Workbench window runspace, which can differ from the caller or a Job. Status refreshes when About opens and on request, without interrupting another Job or installing, updating, or importing optional dependencies. If a refresh fails, the previous results remain visible and are marked stale.
 
-The Intune view connects to Intune and compares saved Definitions. Select eligible rows to build and publish them after one confirmation. Existing matched apps are superseded; update-app mode is opt-in per row and assigns the app as required to All Devices. The batch may update Definition files, stops between applications when cancelled, and reports partial local and Intune changes. Supersedence can be retried during the current Workbench session.
+The Intune view connects to Intune and compares saved Definitions. Select eligible rows to Build and import them after one confirmation. Existing matched apps are superseded; update-app mode is opt-in per row and assigns the app as required to All Devices. The batch may update Definition files, stops between applications when cancelled, and reports partial local and Intune changes. Supersedence can be retried during the current Workbench session.
 
 ### Nerdio Shell Apps
 

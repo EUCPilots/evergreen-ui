@@ -225,6 +225,7 @@ Describe 'Intune comparison' {
             $rows[0].MatchStatus | Should -Be 'No matching Win32 app'
             $rows[0].ImportAction | Should -Be 'Import new app'
             $rows[1].MatchStatus | Should -Be 'Matched (update required)'
+            $rows[1].ImportAction | Should -Be 'Import new version'
             ($rows | Where-Object IntuneAppId -EQ 'a1').MatchStatus | Should -Be 'Matched (current)'
             ($rows | Where-Object IntuneAppId -EQ 'a4').MatchStatus | Should -Be 'No local definition'
         }

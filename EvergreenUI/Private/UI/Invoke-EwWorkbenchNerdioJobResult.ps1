@@ -176,5 +176,6 @@ function Invoke-EwWorkbenchNerdioJobResult {
         Sync-EwWorkbenchNerdioRecoveryState -State $State | Out-Null
         Invoke-EwWorkbenchNerdioBusyState -State $State
     }
+    Sync-EwWorkbenchNerdioConnectionIndicator -State $State
     return $next
 }

@@ -270,10 +270,12 @@ Describe 'Intune Publish view' {
                 $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
                 $window.UpdateLayout()
                 $state.IntuneDefinitionDrawer.Visibility.ToString() | Should -Be 'Visible'
-                $state.IntunePredecessorCombo.Items.Count | Should -Be $Count
+                $state.IntunePredecessorCombo.Items.Count | Should -Be $(if ($Count) { $Count + 1 } else { 0 })
                 $window.FindName('IntuneMatchingAppsControl').Items.Count | Should -Be $Count
                 if ($Count) {
                     $state.IntunePredecessorCombo.SelectedValue | Should -Be 'app-0'
+                    $state.IntunePredecessorPanel.Visibility.ToString() | Should -Be 'Visible'
+                    $state.IntunePredecessorCombo.Items[0].SelectionLabel | Should -Be 'None (no supersedence)'
                     $window.FindName('IntuneMatchingAppsControl').Items[0].DisplayName | Should -Be 'Imported app 0'
                 }
                 $state.CloseIntuneDefinitionDrawerButton.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))
@@ -309,6 +311,7 @@ Describe 'Intune Publish view' {
                         RowType = 'Definition'; DefinitionName = "App $_"; IsSelected = $true
                         Publisher = 'Publisher'; AvailableVersion = '2.0'; Architecture = 'x64'; Readiness = 'Update available'; MatchingAppCount = 0
                     }
+
                 })
                 $state.IntuneComparison = $rows
                 $state.IntuneComparisonListView.ItemsSource = $rows
@@ -317,6 +320,54 @@ Describe 'Intune Publish view' {
                 $state.InspectorUpdateCount | Should -Be 0
             }
             finally { $window.Close() }
+        }
+    }
+
+    It 'enables both import actions and allows selecting and clearing an optional predecessor' {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                $state.IntuneTenantId = 'tenant'
+                $state.IntuneComparisonLoaded = $true
+                $row = [PSCustomObject]@{
+                    RowType = 'Definition'; DefinitionName = 'Example'; IsSelected = $true
+                    AvailableVersion = '2.0'; ComparisonError = ''; IntuneAppId = ''; IntuneDisplayName = ''; IntuneVersion = ''
+                    MatchingAppCount = 1; RelationshipsVerified = $true
+                    MatchingApps = @([PSCustomObject]@{ IntuneAppId = 'old'; DisplayName = 'Old'; DisplayVersion = '1.0'; SelectionLabel = 'Old / 1.0' })
+                    UpdateRequirement = [PSCustomObject]@{ Succeeded = $true; Error = '' }
+                    Readiness = ''; MatchStatus = ''; DeploymentBlocker = ''; UpdateBlocker = ''; UpdateEligibilityText = ''
+                }
+                Set-EwIntuneComparisonTarget -Row $row
+                $state.IntuneComparison = @($row)
+                $state.IntuneComparisonListView.ItemsSource = @($row)
+                $state.IntuneComparisonListView.SelectedItem = $row
+                $state.PublishSelectedIntuneButton.IsEnabled | Should -BeTrue
+                $state.PublishIntuneUpdateButton.IsEnabled | Should -BeTrue
+                $state.IntunePredecessorCombo.SelectedValue | Should -Be ''
+                $state.IntunePredecessorCombo.SelectedValue = 'old'
+                $row.IntuneAppId | Should -Be 'old'
+                $state.IntunePredecessorCombo.SelectedValue = ''
+                $row.IntuneAppId | Should -BeNullOrEmpty
+                $state.PublishSelectedIntuneButton.IsEnabled | Should -BeTrue
+                $state.PublishIntuneUpdateButton.IsEnabled | Should -BeTrue
+            }
+            finally { $window.Close() }
+        }
+    }
+
+    It 'confirms that no supersedence is created without a predecessor' {
+        InModuleScope EvergreenUI {
+            $selection = @([PSCustomObject]@{
+                DefinitionName = 'Example'; ImportAsUpdate = $true; IntuneAppId = ''; AvailableVersion = '2.0'
+                Architecture = 'x64'; RequirementArchitecture = 'x64'; DefinitionVersion = '1.0'
+            })
+            Mock Confirm-EwWorkbenchAction { $true }
+            Confirm-EwWorkbenchIntuneBatch -Window ([object]::new()) -Selection $selection -TenantId 'tenant' | Should -BeTrue
+            Should -Invoke Confirm-EwWorkbenchAction -Exactly 1 -ParameterFilter {
+                $Message -match 'No predecessor selected. No existing app will be superseded' -and
+                $Message -match 'Required for All Devices'
+            }
         }
     }
 
@@ -738,7 +789,7 @@ Describe 'Intune Publish view' {
                     $TenantId -eq 'tenant' -and $Selection[0].ImportAsUpdate
                 }
                 Should -Invoke Start-EwJob -Exactly 1 -ParameterFilter {
-                    $Name -eq 'Build and publish Intune apps' -and $ArgumentList[0] -eq 'C:\Definitions' -and $ArgumentList[2] -eq 'C:\Packages' -and
+                    $Name -eq 'Build and import Intune apps' -and $ArgumentList[0] -eq 'C:\Definitions' -and $ArgumentList[2] -eq 'C:\Packages' -and
                     $ArgumentList[3] -eq 'tenant'
                 }
                 $state.CancelIntuneBatchButton.RaiseEvent($click)

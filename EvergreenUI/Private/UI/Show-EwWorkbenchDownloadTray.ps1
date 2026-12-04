@@ -37,6 +37,7 @@ function Show-EwWorkbenchDownloadTray {
     $verb = if ($isTrayExpanded) { 'Hide' } else { 'Show' }
     $State.DownloadTrayToggleIcon.Text = if ($isTrayExpanded) { [char]0xED1A } else { [char]0xE890 }
     $State.DownloadTrayToggleLabel.Text = "$verb queue ($summary)"
+    $State.DownloadTrayToggleButton.ToolTip = $State.DownloadTrayToggleLabel.Text
     if ($State.Queue.Count -gt 0) {
         $State.DownloadTrayPanel.Visibility = [System.Windows.Visibility]::Visible
     }

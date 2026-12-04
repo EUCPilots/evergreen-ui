@@ -40,7 +40,7 @@ Describe 'Definition-centric Intune comparison' {
         $rows = @(Compare-EwIntuneApp -DefinitionPath $comparisonRoot -DefinitionView -IntuneApp @($older, $current))
         $rows.Count | Should -Be 1
         $rows[0].Readiness | Should -Be 'Latest imported'
-        $rows[0].IntuneAppId | Should -Be 'current'
+        $rows[0].IntuneAppId | Should -BeNullOrEmpty
         $rows[0].DefinitionVersion | Should -Be '1.0'
         $rows[0].AvailableVersion | Should -Be '2.0'
         $rows[0].MatchingApps.Count | Should -Be 2
@@ -81,16 +81,20 @@ Describe 'Definition-centric Intune comparison' {
         $row.UpdateBlocker | Should -BeNullOrEmpty
     }
 
-    It 'requires an explicit predecessor when matching apps are not linked' {
+    It 'allows imports without a predecessor and permits explicit selection even for unlinked apps' {
         $other = $older.PSObject.Copy()
         $other.IntuneAppId = 'other'
         $row = Compare-EwIntuneApp -DefinitionPath $comparisonRoot -DefinitionView -IntuneApp @($older, $other)
-        $row.Readiness | Should -Be 'Needs review'
+        $row.Readiness | Should -Be 'Update available'
         $row.IntuneAppId | Should -BeNullOrEmpty
+        $row.DeploymentBlocker | Should -BeNullOrEmpty
+        $row.UpdateBlocker | Should -BeNullOrEmpty
         InModuleScope EvergreenUI -Parameters @{ Row = $row } {
             Set-EwIntuneComparisonTarget -Row $Row -AppId 'other'
             $Row.IntuneAppId | Should -Be 'other'
             $Row.DeploymentBlocker | Should -BeNullOrEmpty
+            Set-EwIntuneComparisonTarget -Row $Row
+            $Row.IntuneAppId | Should -BeNullOrEmpty
             { Set-EwIntuneComparisonTarget -Row $Row -AppId 'unrelated' } | Should -Throw '*not a unique match*'
         }
     }
@@ -100,7 +104,8 @@ Describe 'Definition-centric Intune comparison' {
         $older.DisplayVersion = ''
         $rows = @(Compare-EwIntuneApp -DefinitionPath $comparisonRoot -DefinitionView -IntuneApp @($older))
         $rows[0].Readiness | Should -Be 'Not imported'
-        $rows[0].UpdateBlocker | Should -Match 'No existing app'
+        $rows[0].DeploymentBlocker | Should -BeNullOrEmpty
+        $rows[0].UpdateBlocker | Should -BeNullOrEmpty
         $rows[1].RowType | Should -Be 'Intune'
         $rows[1].IntuneVersion | Should -Be 'Version unavailable'
         $older.NotesGuid = $guid
@@ -114,6 +119,15 @@ Describe 'Definition-centric Intune comparison' {
         $row = Compare-EwIntuneApp -DefinitionPath $comparisonRoot -DefinitionView -IntuneApp @($older)
         $row.Readiness | Should -Be 'Newer version in Intune'
         $row.DeploymentBlocker | Should -Match 'Older imports are blocked'
+        $row.UpdateBlocker | Should -Match 'Older imports are blocked'
+    }
+
+    It 'blocks update imports without comparable detection while permitting deployment' {
+        $definition.DetectionRule[0].DetectionMethod = 'Existence'
+        $definition | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $comparisonPath
+        $row = Compare-EwIntuneApp -DefinitionPath $comparisonRoot -DefinitionView -IntuneApp @()
+        $row.DeploymentBlocker | Should -BeNullOrEmpty
+        $row.UpdateBlocker | Should -Match 'comparable'
     }
 
     It 'blocks unresolvable definitions without hiding the resolution error' {
@@ -237,8 +251,9 @@ Describe 'Definition-centric Intune comparison' {
         }
     }
 
-    It 'reviews the newly verified current app instead of retaining a superseded predecessor' {
+    It 'retains only the explicitly selected predecessor when the verified chain changes' {
         $row = Compare-EwIntuneApp -DefinitionPath $comparisonRoot -DefinitionView -IntuneApp @($older)
+        InModuleScope EvergreenUI -Parameters @{ Row = $row } { Set-EwIntuneComparisonTarget -Row $Row -AppId 'old' }
         $current = $older.PSObject.Copy()
         $current.IntuneAppId = 'current'
         $current.DisplayVersion = '1.5'
@@ -248,8 +263,80 @@ Describe 'Definition-centric Intune comparison' {
             Mock Compare-EwIntuneApp { $Fresh }
             $review = Get-EwIntunePublishReview -DefinitionPath $Root -Selection @($Item) -ImportAsUpdate $false
             $review.Changed | Should -BeTrue
-            $review.Items[0].IntuneAppId | Should -Be 'current'
+            $review.Items[0].IntuneAppId | Should -Be 'old'
             { Assert-EwIntunePublishPlan -DefinitionPath $Root -Item $Item } | Should -Throw '*changed*'
+        }
+    }
+
+    It 'keeps no predecessor through review and both publish-plan checks with a verified match' {
+        $row = Compare-EwIntuneApp -DefinitionPath $comparisonRoot -DefinitionView -IntuneApp @($older)
+        InModuleScope EvergreenUI -Parameters @{ Root = $comparisonRoot; Item = $row; App = $older } {
+            Mock Get-EwIntuneApp { @($App) }
+            foreach ($mode in @($false, $true)) {
+                $review = Get-EwIntunePublishReview -DefinitionPath $Root -Selection @($Item) -ImportAsUpdate $mode
+                $review.Items[0].IntuneAppId | Should -BeNullOrEmpty
+                $review.Changed | Should -BeFalse
+                { Assert-EwIntunePublishPlan -DefinitionPath $Root -Item $review.Items[0] } | Should -Not -Throw
+                { Assert-EwIntunePublishPlan -DefinitionPath $Root -Item $review.Items[0] -AfterBuild } | Should -Not -Throw
+            }
+        }
+    }
+
+    It 'preserves an explicitly chosen verified predecessor through review and both publish-plan checks' {
+        $row = Compare-EwIntuneApp -DefinitionPath $comparisonRoot -DefinitionView -IntuneApp @($older)
+        InModuleScope EvergreenUI -Parameters @{ Root = $comparisonRoot; Item = $row; App = $older } {
+            Set-EwIntuneComparisonTarget -Row $Item -AppId 'old'
+            Mock Get-EwIntuneApp { @($App) }
+            foreach ($mode in @($false, $true)) {
+                $review = Get-EwIntunePublishReview -DefinitionPath $Root -Selection @($Item) -ImportAsUpdate $mode
+                $review.Items[0].IntuneAppId | Should -Be 'old'
+                $review.Changed | Should -BeFalse
+                { Assert-EwIntunePublishPlan -DefinitionPath $Root -Item $review.Items[0] } | Should -Not -Throw
+                { Assert-EwIntunePublishPlan -DefinitionPath $Root -Item $review.Items[0] -AfterBuild } | Should -Not -Throw
+            }
+        }
+    }
+
+    It 'rejects a selected predecessor that disappears before review or publishing' {
+        $row = Compare-EwIntuneApp -DefinitionPath $comparisonRoot -DefinitionView -IntuneApp @($older)
+        InModuleScope EvergreenUI -Parameters @{ Root = $comparisonRoot; Item = $row } {
+            Set-EwIntuneComparisonTarget -Row $Item -AppId 'old'
+            Mock Get-EwIntuneApp { @() }
+            { Get-EwIntunePublishReview -DefinitionPath $Root -Selection @($Item) -ImportAsUpdate $true } | Should -Throw '*not a unique match*'
+            { Assert-EwIntunePublishPlan -DefinitionPath $Root -Item $Item } | Should -Throw '*not a unique match*'
+        }
+    }
+
+    It 'publishes revalidated definition-view plans with and without explicit predecessors in both modes' {
+        $older.DisplayVersion = '0.9'
+        InModuleScope EvergreenUI -Parameters @{ Root = $comparisonRoot; App = $older } {
+            Mock Assert-EwModule {}
+            Mock Get-MgContext { [PSCustomObject]@{ TenantId = 'tenant' } }
+            Mock Get-EwIntuneApp { $inventory }
+            Mock Resolve-EwArtifact {
+                [PSCustomObject]@{ Succeeded = $true; Version = '1.0'; URI = 'https://example.test/app.exe'; ResolvedArtifact = [PSCustomObject]@{ Architecture = 'x64' }; Error = '' }
+            }
+            Mock New-EwPackage { [PSCustomObject]@{ Succeeded = $true; PackagePath = 'C:\package.intunewin'; Version = '1.0'; SetupFile = 'setup.exe'; Error = '' } }
+            Mock Publish-EwIntuneApp { [PSCustomObject]@{ Succeeded = $true; IntuneAppId = 'new-id'; Error = '' } }
+            Mock Set-EwIntuneSupersedence { [PSCustomObject]@{ Succeeded = $true; Error = '' } }
+            foreach ($hasMatch in @($false, $true)) {
+                $inventory = @(if ($hasMatch) { $App })
+                foreach ($mode in @($false, $true)) {
+                    $item = Compare-EwIntuneApp -DefinitionPath $Root -DefinitionView -IntuneApp $inventory
+                    $item.ImportAsUpdate = $mode
+                    $review = Get-EwIntunePublishReview -DefinitionPath $Root -Selection @($item) -ImportAsUpdate $mode
+                    $result = Publish-EwIntuneBatch -DefinitionPath $Root -Selection $review.Items -WorkingPath $Root -TenantId 'tenant' -Confirm:$false
+                    $result.Succeeded | Should -BeTrue -Because $result.Error
+                    $result.PreviousAppId | Should -BeNullOrEmpty
+                }
+            }
+            Should -Invoke Set-EwIntuneSupersedence -Exactly 0
+            $item = Compare-EwIntuneApp -DefinitionPath $Root -DefinitionView -IntuneApp @($App)
+            Set-EwIntuneComparisonTarget -Row $item -AppId 'old'
+            $review = Get-EwIntunePublishReview -DefinitionPath $Root -Selection @($item) -ImportAsUpdate $true
+            $result = Publish-EwIntuneBatch -DefinitionPath $Root -Selection $review.Items -WorkingPath $Root -TenantId 'tenant' -Confirm:$false
+            $result.Succeeded | Should -BeTrue -Because $result.Error
+            Should -Invoke Set-EwIntuneSupersedence -Exactly 1 -ParameterFilter { $PreviousAppId -eq 'old' }
         }
     }
 
@@ -310,6 +397,7 @@ Describe 'Intune batch publishing' {
             DefinitionPath = $script:definitionPath
             MatchStatus = 'Matched (update required)'
             IntuneAppId = 'old-id'
+            PreviousAppId = 'old-id'
             IntuneVersion = '0.9'
             DefinitionVersion = '1.0'
             PSPackageFactoryGuid = 'guid'
@@ -334,6 +422,52 @@ Describe 'Intune batch publishing' {
             Should -Invoke Publish-EwIntuneApp -Exactly 1 -ParameterFilter { $Version -eq '1.0' -and $SetupFile -eq 'setup.exe' }
             Should -Invoke Set-EwIntuneSupersedence -Exactly 1 -ParameterFilter { $NewAppId -eq 'new-id' -and $PreviousAppId -eq 'old-id' }
         }
+    }
+
+    It 'publishes independent deployment and update imports without creating supersedence' {
+        $selection.IntuneAppId = ''
+        $selection.PreviousAppId = ''
+        $selection.IntuneVersion = 'Not imported'
+        $selection.MatchStatus = 'No matching Win32 app'
+        InModuleScope EvergreenUI -Parameters @{ Root = $root; Item = $selection } {
+            Mock Assert-EwModule {}
+            Mock Get-MgContext { [PSCustomObject]@{ TenantId = 'tenant' } }
+            Mock Compare-EwIntuneApp { $Item }
+            Mock New-EwPackage { [PSCustomObject]@{ Succeeded = $true; PackagePath = 'C:\package.intunewin'; Version = '1.0'; SetupFile = 'setup.exe'; Error = '' } }
+            Mock Publish-EwIntuneApp { [PSCustomObject]@{ Succeeded = $true; IntuneAppId = 'new-id'; Error = '' } }
+            Mock Set-EwIntuneSupersedence {}
+            foreach ($mode in @($false, $true)) {
+                $Item.ImportAsUpdate = $mode
+                $result = Publish-EwIntuneBatch -DefinitionPath $Root -Selection @($Item) -WorkingPath $Root -TenantId 'tenant' -Confirm:$false
+                $result.Succeeded | Should -BeTrue
+                $result.SupersedenceStatus | Should -Be 'Not applicable'
+            }
+            Should -Invoke Publish-EwIntuneApp -Exactly 1 -ParameterFilter { $ImportAsUpdate }
+            Should -Invoke Publish-EwIntuneApp -Exactly 1 -ParameterFilter { -not $ImportAsUpdate }
+            Should -Invoke Set-EwIntuneSupersedence -Exactly 0
+        }
+    }
+
+    It 'does not infer legacy supersedence from a matching comparison row' {
+        $selection.PreviousAppId = ''
+        InModuleScope EvergreenUI -Parameters @{ Root = $root; Item = $selection } {
+            Mock Assert-EwModule {}
+            Mock Get-MgContext { [PSCustomObject]@{ TenantId = 'tenant' } }
+            Mock Compare-EwIntuneApp { $Item }
+            Mock New-EwPackage { [PSCustomObject]@{ Succeeded = $true; PackagePath = 'C:\package.intunewin'; Version = '1.0'; SetupFile = 'setup.exe'; Error = '' } }
+            Mock Publish-EwIntuneApp { [PSCustomObject]@{ Succeeded = $true; IntuneAppId = 'new-id'; Error = '' } }
+            Mock Set-EwIntuneSupersedence {}
+            $result = Publish-EwIntuneBatch -DefinitionPath $Root -Selection @($Item) -WorkingPath $Root -TenantId 'tenant' -Confirm:$false
+            $result.Succeeded | Should -BeTrue
+            $result.PreviousAppId | Should -BeNullOrEmpty
+            Should -Invoke Set-EwIntuneSupersedence -Exactly 0
+        }
+    }
+
+    It 'rejects a legacy predecessor that is not the matching app' {
+        $selection.PreviousAppId = 'unrelated'
+        { Publish-EwIntuneBatch -DefinitionPath $root -Selection @($selection) -WorkingPath $root -TenantId 'tenant' -Confirm:$false } |
+            Should -Throw '*selected predecessor must be the matched Intune app*'
     }
 
     It 'does not build or write when WhatIf is used' {
@@ -454,6 +588,7 @@ Describe 'Intune batch publishing' {
         $second.DefinitionName = 'Second'
         $second.DefinitionPath = $secondPath
         $second.IntuneAppId = 'second-old'
+        $second.PreviousAppId = 'second-old'
         $second.PSPackageFactoryGuid = 'second-guid'
         InModuleScope EvergreenUI -Parameters @{ Root = $root; Items = @($selection, $second) } {
             Mock Assert-EwModule {}
@@ -506,6 +641,7 @@ Describe 'Intune batch publishing' {
         $second = $selection.PSObject.Copy()
         $second.DefinitionPath = $secondPath
         $second.IntuneAppId = 'second-old'
+        $second.PreviousAppId = 'second-old'
         $second.PSPackageFactoryGuid = 'second-guid'
         $source = [System.Threading.CancellationTokenSource]::new()
         try {

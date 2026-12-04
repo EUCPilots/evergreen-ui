@@ -22,7 +22,7 @@ function Get-EwIntunePublishReview {
         $fresh = @($comparison | Where-Object { $_.RowType -eq 'Definition' -and $_.DefinitionPath -eq $item.DefinitionPath })
         if ($fresh.Count -ne 1) { throw "Definition '$($item.DefinitionName)' is no longer a unique local definition." }
         $row = $fresh[0]
-        if (-not $row.RelationshipsVerified -and $item.IntuneAppId -and $item.IntuneAppId -in @($row.MatchingApps | ForEach-Object IntuneAppId)) {
+        if ($item.IntuneAppId) {
             Set-EwIntuneComparisonTarget -Row $row -AppId $item.IntuneAppId
         }
         $blocker = if ($ImportAsUpdate) { $row.UpdateBlocker } else { $row.DeploymentBlocker }

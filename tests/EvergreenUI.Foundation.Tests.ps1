@@ -87,7 +87,7 @@ Describe 'EvergreenUI v2 foundation' {
 
     It 'imports the implemented public commands from a valid release manifest' {
         $manifest = Test-ModuleManifest -Path $modulePath -ErrorAction Stop
-        $manifest.Version.ToString() | Should -Be '2.2.0'
+        $manifest.Version.ToString() | Should -Be '2.2.1'
         $manifest.PrivateData.PSData.Prerelease | Should -BeNullOrEmpty
         $manifest.PrivateData.PSData.ExternalModuleDependencies | Should -Contain 'IntuneWin32App'
         Get-Command -Name Get-EwSetting -Module EvergreenUI | Should -Not -BeNullOrEmpty
