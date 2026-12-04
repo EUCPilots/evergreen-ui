@@ -1732,7 +1732,7 @@
                                         <TextBlock Text="Import as update package..." VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Button>
-                                <Button x:Name="PublishSelectedIntuneButton" Content="Import for deployment..."
+                                <Button x:Name="PublishSelectedIntuneButton" Content="Import as install package..."
                                         Style="{DynamicResource AccentButtonStyle}" Height="32" Padding="12,4" IsEnabled="False" FontWeight="SemiBold"/>
                             </WrapPanel>
                         </Grid>
@@ -1808,16 +1808,16 @@
                                                 <ComboBox x:Name="IntuneM365TargetCombo" DisplayMemberPath="Name" Margin="0,4,0,0" AutomationProperties.Name="Intune app to supersede" />
                                             </StackPanel>
                                         </GroupBox>
-                                        <GroupBox Header="Build and publish" Margin="0,0,0,12">
+                                        <GroupBox Header="Build and import" Margin="0,0,0,12">
                                             <StackPanel Margin="8">
                                                 <WrapPanel Margin="0,0,0,8">
                                                     <Button x:Name="IntuneM365PreviewBuildButton" Content="Preview build" Padding="12,4" Margin="0,0,8,0" />
-                                                    <Button x:Name="IntuneM365PreviewPublishButton" Content="Preview publishing" Padding="12,4" />
+                                                    <Button x:Name="IntuneM365PreviewPublishButton" Content="Preview import" Padding="12,4" />
                                                 </WrapPanel>
                                                 <TextBlock x:Name="IntuneM365PreviewText" Text="Select a configuration and preview the operation." TextWrapping="Wrap" Margin="0,0,0,8" />
                                                 <WrapPanel Margin="0,0,0,8">
                                                     <Button x:Name="IntuneM365BuildButton" Content="Build only" Padding="12,4" Margin="0,0,8,0" />
-                                                    <Button x:Name="IntuneM365PublishButton" Content="Build and publish" Style="{DynamicResource AccentButtonStyle}" Height="32" Padding="12,4" Margin="0,0,8,0" FontWeight="SemiBold" />
+                                                    <Button x:Name="IntuneM365PublishButton" Content="Build and import" Style="{DynamicResource AccentButtonStyle}" Height="32" Padding="12,4" Margin="0,0,8,0" FontWeight="SemiBold" />
                                                     <Button x:Name="IntuneM365CancelButton" Content="Cancel" Padding="12,4" />
                                                 </WrapPanel>
                                             </StackPanel>
@@ -1974,16 +1974,16 @@
                                                 <TextBlock Text="Nerdio cannot compare the remote configuration and may reject a duplicate version." TextWrapping="Wrap" Margin="0,0,0,0" />
                                             </StackPanel>
                                         </GroupBox>
-                                        <GroupBox Header="Build and publish" Margin="0,0,0,12">
+                                        <GroupBox Header="Build and import" Margin="0,0,0,12">
                                             <StackPanel Margin="8">
                                                 <WrapPanel Margin="0,0,0,8">
                                                     <Button x:Name="NerdioM365PreviewBuildButton" Content="Preview build" Padding="12,4" Margin="0,0,8,0" />
-                                                    <Button x:Name="NerdioM365PreviewPublishButton" Content="Preview publishing" Padding="12,4" />
+                                                    <Button x:Name="NerdioM365PreviewPublishButton" Content="Preview import" Padding="12,4" />
                                                 </WrapPanel>
                                                 <TextBlock x:Name="NerdioM365PreviewText" Text="Select a configuration and preview the operation." TextWrapping="Wrap" Margin="0,0,0,8" />
                                                 <WrapPanel>
                                                     <Button x:Name="NerdioM365BuildButton" Content="Build only" Padding="12,4" Margin="0,0,8,0" />
-                                                    <Button x:Name="NerdioM365PublishButton" Content="Build and publish" Style="{DynamicResource AccentButtonStyle}" Height="32" Padding="12,4" Margin="0,0,8,0" FontWeight="SemiBold" />
+                                                    <Button x:Name="NerdioM365PublishButton" Content="Build and import" Style="{DynamicResource AccentButtonStyle}" Height="32" Padding="12,4" Margin="0,0,8,0" FontWeight="SemiBold" />
                                                     <Button x:Name="NerdioM365CancelButton" Content="Cancel" Padding="12,4" />
                                                 </WrapPanel>
                                             </StackPanel>

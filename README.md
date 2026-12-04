@@ -15,7 +15,7 @@ The module exposes a headless PowerShell API and a WPF desktop interface. Import
 | Apps | Browse Evergreen applications, inspect and filter available artifacts, and queue downloads across applications. |
 | Library | Read, update, inspect, and selectively remove applications or artifacts in a local Evergreen library. |
 | Packages | Load App.json definitions, update them, check local detection, resolve installers, and install packages locally. |
-| Microsoft Intune | Compare definitions with Intune Win32 apps, build and publish packages, and manage supersedence. |
+| Microsoft Intune | Compare definitions with Intune Win32 apps, Build and import packages, and manage supersedence. |
 | Nerdio Manager | Connect Azure and Nerdio, compare Shell Apps, publish versions, and preview or prune retained versions. |
 | Settings | Save download, library, package, Microsoft 365, and Nerdio folder and connection settings. |
 | About | Review Workbench metadata and local dependency status. |
@@ -52,7 +52,7 @@ Choose **Compare definitions** on the Intune Win32 apps page. The flat list show
 
 Comparison reads current Intune inventory and batches relationship requests. Browsing reuses the existing definition-hash-validated Artifact cache for up to 24 hours instead of querying each application again. Import review always refreshes the available versions before confirmation.
 
-Select definitions using their checkboxes, then choose **Import for deployment** to use their definition assignments or **Import as update package** to assign updates as required to All Devices. Update imports retain configured custom requirements or generate comparable requirements, and additionally require the application's detected file or Registry value to exist. MSI-only or script-only detection cannot establish this safeguard and blocks update import. It does not block ordinary deployment.
+Select definitions using their checkboxes, then choose **Import as install package** to use their definition assignments or **Import as update package** to assign updates as required to All Devices. Update imports retain configured custom requirements or generate comparable requirements, and additionally require the application's detected file or Registry value to exist. MSI-only or script-only detection cannot establish this safeguard and blocks update import. It does not block ordinary deployment.
 
 Both actions can publish independently of other Intune apps, including when matching apps already exist. An update app can update applications installed manually or through another management tool. Predecessor selection is optional; supersedence is created only when you explicitly select a predecessor.
 
@@ -158,7 +158,7 @@ Settings shows the saved Download, Library, Packages definitions, Microsoft 365 
 
 About shows Workbench metadata and local dependency status. Installed versions are the highest versions discoverable locally; loaded versions are those in the Workbench window runspace, which can differ from the caller or a Job. Status refreshes when About opens and on request, without interrupting another Job or installing, updating, or importing optional dependencies. If a refresh fails, the previous results remain visible and are marked stale.
 
-The Intune view connects to Intune and compares saved Definitions. Select eligible rows to build and publish them after one confirmation. Existing matched apps are superseded; update-app mode is opt-in per row and assigns the app as required to All Devices. The batch may update Definition files, stops between applications when cancelled, and reports partial local and Intune changes. Supersedence can be retried during the current Workbench session.
+The Intune view connects to Intune and compares saved Definitions. Select eligible rows to Build and import them after one confirmation. Existing matched apps are superseded; update-app mode is opt-in per row and assigns the app as required to All Devices. The batch may update Definition files, stops between applications when cancelled, and reports partial local and Intune changes. Supersedence can be retried during the current Workbench session.
 
 ### Nerdio Shell Apps
 

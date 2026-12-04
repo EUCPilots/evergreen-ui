@@ -30,7 +30,7 @@ function Publish-EwM365IntuneApp {
         [System.Threading.CancellationToken]$CancellationToken = [System.Threading.CancellationToken]::None
     )
 
-    if (-not $PSCmdlet.ShouldProcess($Plan.BuildPlan.ConfigurationId, 'Build and publish Microsoft 365 Intune app')) { return }
+    if (-not $PSCmdlet.ShouldProcess($Plan.BuildPlan.ConfigurationId, 'Build and import Microsoft 365 Intune app')) { return }
     $result = [PSCustomObject]@{
         Succeeded = $false; Status = 'Failed'; PackagePath = ''; Version = [string]$Plan.BuildPlan.OfficeVersion
         IntuneAppId = ''; PreviousAppId = [string]$Plan.PreviousAppId

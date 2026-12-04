@@ -474,7 +474,7 @@ function Invoke-EwWorkbenchJobMonitor {
                     -TenantId $pending.TenantId -PlanChanged:([bool]$nextIntunePublish.Changed)
                 if ($confirmed) {
                     $State.IntuneCancellation = [System.Threading.CancellationTokenSource]::new()
-                    Invoke-EwWorkbenchJob -State $State -Kind 'IntunePublish' -Name 'Build and publish Intune apps' `
+                    Invoke-EwWorkbenchJob -State $State -Kind 'IntunePublish' -Name 'Build and import Intune apps' `
                         -ArgumentList @($pending.Root, [object[]]$nextIntunePublish.Items, $pending.WorkingPath, $pending.TenantId, $State.IntuneCancellation.Token) -ScriptBlock {
                         param($Root, $Selection, $WorkingPath, $TenantId, $CancellationToken)
                         Publish-EwIntuneBatch -DefinitionPath $Root -Selection $Selection -WorkingPath $WorkingPath `

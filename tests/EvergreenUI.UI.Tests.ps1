@@ -976,7 +976,7 @@ Describe 'Evergreen Workbench WPF shell' {
                 $window.FindName('IntunePanel').Visibility = 'Visible'
                 $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
                 $window.UpdateLayout()
-                $window.FindName('PublishSelectedIntuneButton').Content | Should -Be 'Import for deployment...'
+                $window.FindName('PublishSelectedIntuneButton').Content | Should -Be 'Import as install package...'
                 $window.FindName('PublishIntuneUpdateButton').Content.Children[1].Text |
                     Should -Be 'Import as update package...'
                 $window.FindName('IntuneComparisonListView').GetType().Name | Should -Be 'ListView'

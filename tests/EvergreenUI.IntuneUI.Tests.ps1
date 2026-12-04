@@ -789,7 +789,7 @@ Describe 'Intune Publish view' {
                     $TenantId -eq 'tenant' -and $Selection[0].ImportAsUpdate
                 }
                 Should -Invoke Start-EwJob -Exactly 1 -ParameterFilter {
-                    $Name -eq 'Build and publish Intune apps' -and $ArgumentList[0] -eq 'C:\Definitions' -and $ArgumentList[2] -eq 'C:\Packages' -and
+                    $Name -eq 'Build and import Intune apps' -and $ArgumentList[0] -eq 'C:\Definitions' -and $ArgumentList[2] -eq 'C:\Packages' -and
                     $ArgumentList[3] -eq 'tenant'
                 }
                 $state.CancelIntuneBatchButton.RaiseEvent($click)

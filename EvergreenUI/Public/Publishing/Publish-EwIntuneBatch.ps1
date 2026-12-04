@@ -76,7 +76,7 @@ function Publish-EwIntuneBatch {
     if (@($Selection | Select-Object -ExpandProperty ImportAsUpdate -Unique).Count -gt 1) {
         throw 'An Intune batch must use one deployment intent.'
     }
-    if (-not $PSCmdlet.ShouldProcess("$($Selection.Count) definitions in tenant $TenantId", 'Build and publish Intune apps')) {
+    if (-not $PSCmdlet.ShouldProcess("$($Selection.Count) definitions in tenant $TenantId", 'Build and import Intune apps')) {
         return
     }
 
