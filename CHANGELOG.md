@@ -1,5 +1,24 @@
 # Changelog
 
+## [2.2.1]
+
+### Intune
+
+- Make supersedence opt-in by allowing deployment and update imports without a predecessor, and preserve explicit predecessor selections through review and publishing.
+
+### Workbench controls
+
+- Apply theme-aware colors to disabled button content in light and dark themes.
+- Standardize ComboBox dropdown shadows while respecting system shadow and high-contrast settings.
+
+### Package imports
+
+- Align Intune and Microsoft 365 package import prompts around **Build and import**, and clarify Intune install and update package actions.
+
+### Nerdio
+
+- Show separate Nerdio API and Azure storage connection indicators in the **Connect** tab, and group disconnect with setup actions.
+
 ## [2.2.0]
 
 ### Workbench window
@@ -33,7 +52,7 @@
 
 - Hide PowerShell process icons in Workbench dialogs and use neutral styling for the Library removal Cancel action.
 
-## [2.2.0]
+## [2.1.0]
 
 ### Artifact resolution
 

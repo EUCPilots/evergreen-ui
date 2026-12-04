@@ -1,7 +1,7 @@
 #Requires -Version 7.6
 @{
     # Module identity
-    ModuleVersion     = '2.2.0'
+    ModuleVersion     = '2.2.1'
     GUID              = 'e63b3f34-4e6c-433d-8544-fe497c21ad98'
     Author            = 'Aaron Parker (stealthpuppy)'
     CompanyName       = 'EUC Pilots'
