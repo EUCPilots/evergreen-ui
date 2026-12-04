@@ -403,7 +403,7 @@ Describe 'Evergreen Workbench WPF shell' {
                         @{ Name = 'RemoveLibraryVersionsButton'; Glyph = [char]0xE74D; Label = 'Remove versions' }
                         @{ Name = 'LoadPackageDefinitionsButton'; Glyph = [char]0xE72C; Label = 'Reload definitions' }
                         @{ Name = 'ReloadInstallDefinitionsButton'; Glyph = [char]0xE72C; Label = 'Reload definitions' }
-                        @{ Name = 'PublishIntuneUpdateButton'; Glyph = [char]0xE8B5; Label = 'Import update for existing installations...' }
+                        @{ Name = 'PublishIntuneUpdateButton'; Glyph = [char]0xE8B5; Label = 'Import as update package...' }
                     )) {
                     $content = $window.FindName($case.Name).Content
                     $content.Children[0].Text | Should -Be ([string]$case.Glyph)
@@ -978,7 +978,7 @@ Describe 'Evergreen Workbench WPF shell' {
                 $window.UpdateLayout()
                 $window.FindName('PublishSelectedIntuneButton').Content | Should -Be 'Import for deployment...'
                 $window.FindName('PublishIntuneUpdateButton').Content.Children[1].Text |
-                    Should -Be 'Import update for existing installations...'
+                    Should -Be 'Import as update package...'
                 $window.FindName('IntuneComparisonListView').GetType().Name | Should -Be 'ListView'
             }
             finally {

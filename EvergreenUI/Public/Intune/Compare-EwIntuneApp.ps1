@@ -177,7 +177,7 @@ function Compare-EwIntuneApp {
         }
         elseif ($definitionVersion.Parsed -gt $intuneVersion.Parsed) {
             $rows.Add((& $newRow -RowType 'Matched' -App $app -Definition $definition -Status 'Matched (update required)' `
-                        -UpdateRequired 'Yes' -Action 'Import new version and supersede'))
+                        -UpdateRequired 'Yes' -Action 'Import new version'))
         }
         else {
             $rows.Add((& $newRow -RowType 'Matched' -App $app -Definition $definition -Status 'Matched (current)' -UpdateRequired 'No'))

@@ -190,12 +190,24 @@ Describe 'Provider publishing' {
             $update.Succeeded | Should -BeTrue -Because $update.Error
             Should -Invoke Invoke-MgGraphRequest -Exactly 1 -ParameterFilter {
                 $Uri -eq 'https://graph.microsoft.com/beta/deviceAppManagement/mobileApps' -and
-                ($Body | ConvertFrom-Json).requirementRules[1].keyPath -eq 'HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Office\ClickToRun\Configuration'
+                ($Body | ConvertFrom-Json).requirementRules[0].detectionType -eq 'version' -and
+                ($Body | ConvertFrom-Json).requirementRules[0].operator -eq 'lessThan' -and
+                ($Body | ConvertFrom-Json).requirementRules[1].keyPath -eq 'HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Office\ClickToRun\Configuration' -and
+                @(($Body | ConvertFrom-Json).requirementRules | Where-Object detectionType -EQ 'exists').Count -gt 0
             }
             Should -Invoke Invoke-MgGraphRequest -Exactly 1 -ParameterFilter {
                 $Uri -like '*/assignments' -and
                 ($Body | ConvertFrom-Json).target.'@odata.type' -eq '#microsoft.graph.allDevicesAssignmentTarget' -and
                 ($Body | ConvertFrom-Json).intent -eq 'required'
+            }
+
+            $deployment = Invoke-EwIntuneGraphWin32Import -DefinitionObject $Definition -IntuneWinPath $Archive `
+                -SetupFilePath 'Setup.exe' -DownloadedVersion '2.0' -PSPackageFactoryGuid 'guid' -SyncHash @{}
+            $deployment.Succeeded | Should -BeTrue -Because $deployment.Error
+            Should -Invoke Invoke-MgGraphRequest -Exactly 1 -ParameterFilter {
+                $Uri -like '*/assignments' -and
+                ($Body | ConvertFrom-Json).target.'@odata.type' -eq '#microsoft.graph.allLicensedUsersAssignmentTarget' -and
+                ($Body | ConvertFrom-Json).intent -eq 'available'
             }
 
             $script:cancelAfterUpload = [System.Threading.CancellationTokenSource]::new()
@@ -211,7 +223,7 @@ Describe 'Provider publishing' {
                 $cancelled.WriteStarted | Should -BeTrue
                 $cancelled.IntuneAppId | Should -Be 'created-id'
                 $cancelled.Error | Should -Match 'after upload'
-                Should -Invoke Invoke-MgGraphRequest -Exactly 1 -ParameterFilter { $Uri -like '*/commit' }
+                Should -Invoke Invoke-MgGraphRequest -Exactly 2 -ParameterFilter { $Uri -like '*/commit' }
             }
             finally { $script:cancelAfterUpload.Dispose() }
         }

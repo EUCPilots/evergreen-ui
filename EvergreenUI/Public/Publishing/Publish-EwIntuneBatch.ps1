@@ -7,14 +7,16 @@ function Publish-EwIntuneBatch {
         Builds and publishes selected Intune definitions.
     .DESCRIPTION
         Revalidates confirmed comparison rows, builds packages sequentially,
-        updates outdated definitions, and publishes with supersedence where
-        applicable. Reports partial changes without deleting created apps.
+        updates outdated definitions, and publishes with supersedence only
+        when a predecessor is explicitly selected. Reports partial changes without deleting created apps.
     .PARAMETER DefinitionPath
         Root folder containing the compared definitions.
     .PARAMETER Selection
         Confirmed comparison rows with DefinitionHash, InstallHash, and
         ImportAsUpdate properties. DefinitionView rows also pin the resolved
-        version, URI, architectures and complete matching-app snapshot.
+        version, URI, architectures and complete matching-app snapshot. For
+        legacy comparison rows, PreviousAppId explicitly selects the matched
+        app for supersedence; IntuneAppId alone identifies the match.
     .PARAMETER WorkingPath
         Package working and output folder.
     .PARAMETER TenantId
@@ -60,8 +62,11 @@ function Publish-EwIntuneBatch {
         if ($item.MatchStatus -notin @('No matching Win32 app', 'Matched (current)', 'Matched (update required)')) {
             throw "Definition '$($item.DefinitionPath)' is not eligible for publishing."
         }
-        if ([bool]$item.ImportAsUpdate -and [string]::IsNullOrWhiteSpace([string]$item.IntuneAppId)) {
-            throw 'Update-app mode requires one matching Intune app.'
+        if ($null -eq $item.PSObject.Properties['AvailableVersion'] -and
+            $null -ne $item.PSObject.Properties['PreviousAppId'] -and
+            -not [string]::IsNullOrWhiteSpace([string]$item.PreviousAppId) -and
+            [string]$item.PreviousAppId -ne [string]$item.IntuneAppId) {
+            throw 'The selected predecessor must be the matched Intune app.'
         }
         if ($null -ne $item.PSObject.Properties['AvailableVersion']) {
             $blocker = if ($item.ImportAsUpdate) { $item.UpdateBlocker } else { $item.DeploymentBlocker }
@@ -80,6 +85,9 @@ function Publish-EwIntuneBatch {
     $itemNumber = 0
     foreach ($item in $Selection) {
         $itemNumber++
+        $previousAppId = if ($null -ne $item.PSObject.Properties['AvailableVersion']) { [string]$item.IntuneAppId }
+            elseif ($null -ne $item.PSObject.Properties['PreviousAppId']) { [string]$item.PreviousAppId }
+            else { '' }
         Write-Progress -Activity 'Building and publishing Intune apps' `
             -Status "$itemNumber of $($Selection.Count): $($item.DefinitionName)" `
             -PercentComplete ([int](100 * ($itemNumber - 1) / $Selection.Count))
@@ -88,14 +96,14 @@ function Publish-EwIntuneBatch {
             DefinitionPath = [string]$item.DefinitionPath
             Succeeded = $false
             Status = 'Failed'
-            PreviousAppId = [string]$item.IntuneAppId
+            PreviousAppId = $previousAppId
             IntuneAppId = ''
             PackagePath = ''
             Version = ''
             DisplayName = ''
             CreationStatus = 'Not started'
             AssignmentStatus = 'Not started'
-            SupersedenceStatus = if ($item.IntuneAppId) { 'Not started' } else { 'Not applicable' }
+            SupersedenceStatus = if ($previousAppId) { 'Not started' } else { 'Not applicable' }
             ChangedPaths = @()
             Error = ''
         }
@@ -223,8 +231,8 @@ function Publish-EwIntuneBatch {
             $result.CreationStatus = if ($result.IntuneAppId) { 'Created' } else { 'Failed' }
             $result.AssignmentStatus = [string](Get-EwObjectPropertyValue -Object $published -Name 'AssignmentStatus' -Default $(if ($published.Succeeded) { 'Applied' } else { 'Incomplete' }))
             if (-not $published.Succeeded) { throw "Publish failed: $($published.Error)" }
-            if (-not [string]::IsNullOrWhiteSpace([string]$item.IntuneAppId)) {
-                $link = Set-EwIntuneSupersedence -NewAppId $published.IntuneAppId -PreviousAppId $item.IntuneAppId -Confirm:$false
+            if (-not [string]::IsNullOrWhiteSpace($previousAppId)) {
+                $link = Set-EwIntuneSupersedence -NewAppId $published.IntuneAppId -PreviousAppId $previousAppId -Confirm:$false
                 if (-not $link.Succeeded) {
                     $result.Status = 'Supersedence failed'
                     $result.SupersedenceStatus = 'Failed'

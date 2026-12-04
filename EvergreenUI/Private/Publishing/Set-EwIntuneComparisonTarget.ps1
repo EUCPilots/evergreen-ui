@@ -35,9 +35,6 @@ function Set-EwIntuneComparisonTarget {
             $Row.Readiness = 'Latest imported'
             $Row.DeploymentBlocker = 'The latest available version is already imported. Duplicate imports are blocked.'
         }
-        elseif ($Row.MatchingApps.Count -gt 0 -and -not $AppId) {
-            $Row.DeploymentBlocker = 'Choose the matching Intune app to supersede. No single current app was verified.'
-        }
         elseif ($Row.MatchingApps.Count -eq 0) {
             $Row.Readiness = 'Not imported'
             $Row.MatchStatus = 'No matching Win32 app'
@@ -48,7 +45,6 @@ function Set-EwIntuneComparisonTarget {
         }
     }
     $Row.UpdateBlocker = if ($Row.DeploymentBlocker) { $Row.DeploymentBlocker }
-        elseif (-not $AppId) { 'No existing app to update. Use Import for deployment.' }
         elseif (-not $Row.UpdateRequirement.Succeeded) { [string]$Row.UpdateRequirement.Error }
         else { '' }
     $Row.UpdateEligibilityText = if ($Row.UpdateBlocker) { "Update import blocked: $($Row.UpdateBlocker)" }

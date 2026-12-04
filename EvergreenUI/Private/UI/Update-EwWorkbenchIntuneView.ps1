@@ -29,9 +29,12 @@ function Update-EwWorkbenchIntuneView {
         $State.IntuneDefinitionDrawer.DataContext = $null
         $State.IntuneDefinitionDrawer.DataContext = $row
         $State.IntuneDefinitionDrawer.Visibility = if ($loaded -and $null -ne $row -and -not $inventory) { 'Visible' } else { 'Collapsed' }
-        $State.IntunePredecessorCombo.ItemsSource = @(if ($null -ne $row) { $row.MatchingApps })
+        $State.IntunePredecessorCombo.ItemsSource = @(if ($null -ne $row -and $row.MatchingAppCount -gt 0) {
+                [PSCustomObject]@{ IntuneAppId = ''; SelectionLabel = 'None (no supersedence)' }
+                $row.MatchingApps
+            })
         $State.IntunePredecessorCombo.SelectedValue = if ($null -ne $row) { $row.IntuneAppId } else { $null }
-        $State.IntunePredecessorPanel.Visibility = if ($null -ne $row -and $row.MatchingAppCount -gt 1 -and -not $row.RelationshipsVerified) { 'Visible' } else { 'Collapsed' }
+        $State.IntunePredecessorPanel.Visibility = if ($null -ne $row -and $row.MatchingAppCount -gt 0) { 'Visible' } else { 'Collapsed' }
         $State.IntuneNoMatchingAppsText.Visibility = if ($null -ne $row -and $row.MatchingAppCount -eq 0) { 'Visible' } else { 'Collapsed' }
     }
     finally {

@@ -72,8 +72,7 @@ Upload an Artifact or Package and its metadata to a Provider.
 _Avoid_: Import, deploy, push
 
 **Intune update app**:
-An Intune app that delivers an update as required to all devices, rather than
-using the Definition's assignments.
+An Intune app assigned as required to all devices that updates existing application installations, rather than using the **Definition**'s assignments. It does not require a previous Intune app or a **Supersedence** relationship.
 _Avoid_: Supersedence, ordinary app
 
 **Supersedence**:
