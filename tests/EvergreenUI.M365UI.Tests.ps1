@@ -22,7 +22,8 @@ Describe 'Microsoft 365 provider views' {
                 $window.WindowStartupLocation = 'Manual'
                 $window.Left = -10000
                 $window.Top = -10000
-                $window.Width = 1800
+                $window.MaxWidth = 1024
+                $window.Width = 960
                 $window.Show()
                 $window.FindName('AppsPanel').Visibility = 'Collapsed'
                 $page = $window.FindName("${Provider}Panel")
@@ -31,6 +32,12 @@ Describe 'Microsoft 365 provider views' {
                 $tabs.SelectedItem = $tabs.Items |
                     Where-Object { $_.Header -eq 'Microsoft 365 Apps' } |
                     Select-Object -First 1
+                $layout = $window.FindName("${Provider}M365Layout")
+                $tabs.SelectedItem.Content = $null
+                $canvas = [System.Windows.Controls.Canvas]::new()
+                $null = $canvas.Children.Add($layout)
+                $tabs.SelectedItem.Content = $canvas
+                $layout.Height = 700
                 $summary = $window.FindName("${Provider}M365SummaryPane")
                 $card = $window.FindName("${Provider}M365SummaryCard")
                 $content = [PSCustomObject]@{ Title = 'Selected configuration' }
@@ -49,13 +56,14 @@ Describe 'Microsoft 365 provider views' {
 
                 foreach ($size in 12, 22) {
                     $window.FontSize = $size
-                    foreach ($width in 1800, 1500, 1450, 1400, 1350, 1300, 1275, 1250, 1225, 1200, 1175, 1150, 1125, 1100, 960, 1100, 1200, 1300, 1400, 1500, 1800) {
-                        $window.Width = $width
+                    foreach ($width in 1800, 1500, 1450, 1400, 1350, 1300, 1275, 1250, 1225, 1200, 1175, 1150, 1125, 1100, 960, 880, 800, 960, 1100, 1200, 1300, 1400, 1500, 1800) {
+                        $layout.Width = $width
                         $window.UpdateLayout()
                         $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
                         $window.UpdateLayout()
+                        $layout.ActualWidth | Should -Be $width
                         if ($width -eq 1800) { $summary.Visibility | Should -Be 'Visible' }
-                        if ($width -eq 960) { $summary.Visibility | Should -Be 'Collapsed' }
+                        if ($width -le 960) { $summary.Visibility | Should -Be 'Collapsed' }
                         foreach ($row in $rows) {
                             $top = $null
                             foreach ($button in $row.Children) {
