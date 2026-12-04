@@ -12,6 +12,67 @@ AfterAll {
 }
 
 Describe 'Microsoft 365 provider views' {
+    It 'hides the <Provider> summary when its form controls need the space and restores it on resize' -ForEach @(
+        @{ Provider = 'Intune' }
+        @{ Provider = 'Nerdio' }
+    ) {
+        InModuleScope EvergreenUI -Parameters @{ Provider = $Provider } {
+            $window = Get-EwWorkbenchWindow
+            try {
+                $window.WindowStartupLocation = 'Manual'
+                $window.Left = -10000
+                $window.Top = -10000
+                $window.Width = 1800
+                $window.Show()
+                $window.FindName('AppsPanel').Visibility = 'Collapsed'
+                $page = $window.FindName("${Provider}Panel")
+                $page.Visibility = 'Visible'
+                $tabs = $page.Children[0]
+                $tabs.SelectedItem = $tabs.Items |
+                    Where-Object { $_.Header -eq 'Microsoft 365 Apps' } |
+                    Select-Object -First 1
+                $summary = $window.FindName("${Provider}M365SummaryPane")
+                $card = $window.FindName("${Provider}M365SummaryCard")
+                $content = [PSCustomObject]@{ Title = 'Selected configuration' }
+                $card.Content = $content
+                $rowNames = @("${Provider}M365LoadButton", "${Provider}M365PreviewBuildButton", "${Provider}M365BuildButton")
+                if ($Provider -eq 'Intune') {
+                    $recovery = $window.FindName('IntuneM365RecoveryLoadButton').Parent.Parent.Parent
+                    $recovery.IsExpanded = $true
+                    $rowNames += 'IntuneM365RecoveryLoadButton'
+                }
+                else {
+                    $rowNames += 'NerdioM365AttestToggle'
+                }
+                $rows = $rowNames |
+                    ForEach-Object { $window.FindName($_).Parent }
+
+                foreach ($size in 12, 22) {
+                    $window.FontSize = $size
+                    foreach ($width in 1800, 1500, 1450, 1400, 1350, 1300, 1275, 1250, 1225, 1200, 1175, 1150, 1125, 1100, 960, 1100, 1200, 1300, 1400, 1500, 1800) {
+                        $window.Width = $width
+                        $window.UpdateLayout()
+                        $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                        $window.UpdateLayout()
+                        if ($width -eq 1800) { $summary.Visibility | Should -Be 'Visible' }
+                        if ($width -eq 960) { $summary.Visibility | Should -Be 'Collapsed' }
+                        foreach ($row in $rows) {
+                            $top = $null
+                            foreach ($button in $row.Children) {
+                                $position = $button.TranslatePoint([System.Windows.Point]::new(0, 0), $row)
+                                if ($null -eq $top) { $top = $position.Y }
+                                [Math]::Abs($position.Y - $top) | Should -BeLessThan 1 -Because "controls should not wrap at width $width and font size $size"
+                                ($position.X + $button.ActualWidth) | Should -BeLessOrEqual ($row.ActualWidth + 1) -Because "controls should fit at width $width and font size $size"
+                            }
+                        }
+                        $card.Content | Should -Be $content
+                    }
+                }
+            }
+            finally { $window.Close() }
+        }
+    }
+
     It 'keeps the <Title> confirmation message and No default' -ForEach @(
         @{ Title = 'Replace package' }
         @{ Title = 'Confirm Microsoft 365 publishing' }
