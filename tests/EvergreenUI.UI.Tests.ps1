@@ -1007,7 +1007,12 @@ Describe 'Evergreen Workbench WPF shell' {
                 $expectedGlyphs = @{
                     PackagesPanel = @{ Definitions = 0xE8A5; Install = 0xE896 }
                     IntunePanel   = @{ 'Win32 apps' = 0xECAA; 'Microsoft 365 Apps' = 0xE71D }
-                    NerdioPanel   = @{ 'Shell Apps' = 0xE756; 'Microsoft 365 Apps' = 0xE71D; Settings = 0xE713 }
+                    NerdioPanel   = @{
+                        'Shell Apps' = 0xE756
+                        'Microsoft 365 Apps' = 0xE71D
+                        Settings = 0xE713
+                        Connect = 0xE8CE
+                    }
                 }
                 foreach ($pageName in 'NerdioPanel', 'IntunePanel', 'PackagesPanel', 'NerdioPanel') {
                     $window.FindName('AppsPanel').Visibility = 'Collapsed'
@@ -2522,6 +2527,8 @@ Describe 'Evergreen Workbench WPF shell' {
                     $previousBottom = 0
                     $center = $null
                     $rows = 1
+                    $rowElements = @()
+                    $rowDetails = @()
                     foreach ($element in $elements) {
                         $element.IsVisible | Should -BeTrue -Because "the action row is visible when the queue is $phase"
                         $element.ActualWidth | Should -BeGreaterThan 0
@@ -2529,11 +2536,14 @@ Describe 'Evergreen Workbench WPF shell' {
                         $elementCenter = $position.Y + ($element.ActualHeight / 2)
                         if ($null -ne $center -and $elementCenter -gt ($center + 1)) {
                             [Math]::Round($position.Y - $previousBottom, 1) | Should -BeGreaterOrEqual -0.5
+                            $rowDetails += ($rowElements -join ', ')
+                            $rowElements = @()
                             $previousRight = 0
                             $previousBottom = 0
                             $center = $null
                             $rows++
                         }
+                        $rowElements += "$($element.Name)=$([Math]::Round($element.ActualWidth, 1))"
                         [Math]::Round($position.X - $previousRight, 1) | Should -BeGreaterOrEqual 0
                         $previousRight = $position.X + $element.ActualWidth
                         [Math]::Round($previousRight - $state.AppsPanel.ActualWidth, 1) | Should -BeLessOrEqual 0
@@ -2564,6 +2574,7 @@ Describe 'Evergreen Workbench WPF shell' {
                             $element.ActualWidth | Should -BeGreaterOrEqual ($contentSize.Width + $element.Padding.Left + $element.Padding.Right)
                         }
                     }
+                    $rowDetails += ($rowElements -join ', ')
                     if ($WindowWidth -eq 960 -and $FontSize -ge 24) {
                         if ($phase -eq 'Empty') {
                             $rows | Should -BeGreaterThan 0
@@ -2574,7 +2585,10 @@ Describe 'Evergreen Workbench WPF shell' {
                     }
                     if ($FontSize -eq 12) {
                         $expectedRows = if ($phase -eq 'Empty') { 1 } else { 2 }
-                        $rows | Should -Be $expectedRows -Because 'the requested action groups use the applicable rows'
+                        $panelWidth = [Math]::Round($state.AppsPanel.ActualWidth, 1)
+                        $destinationWidth = [Math]::Round($state.DownloadDestinationText.ActualWidth, 1)
+                        $layoutDetails = "panel width $panelWidth; destination width $destinationWidth; rows: $($rowDetails -join '; ')"
+                        $rows | Should -Be $expectedRows -Because "the requested action groups use the applicable rows ($layoutDetails)"
                     }
 
                     if ($phase -eq 'Collapsed') {
@@ -5156,6 +5170,7 @@ Import-Module -Name '$modulePath' -Force
                 $state.Queue.Add([PSCustomObject]@{ Id = 'pending'; Status = 'Pending'; Version = '1.0' })
                 $state.DownloadTrayPanel.Visibility.ToString() | Should -Be 'Visible'
                 $state.DownloadTrayToggleLabel.Text | Should -Match '1 pending'
+                $state.DownloadTrayToggleButton.ToolTip | Should -Be $state.DownloadTrayToggleLabel.Text
                 $state.DownloadTrayToggleIcon.Text | Should -Be ([string][char]0xE890)
                 $state.DownloadTrayActionLabel.Text | Should -Be 'Download queue'
                 [System.Windows.Automation.AutomationProperties]::GetName($state.DownloadTrayActionButton) |
@@ -5169,6 +5184,7 @@ Import-Module -Name '$modulePath' -Force
                 $state.DownloadTrayGridSplitter.Visibility.ToString() | Should -Be 'Visible'
                 $state.DownloadTrayToggleIcon.Text | Should -Be ([string][char]0xED1A)
                 $state.DownloadTrayToggleLabel.Text | Should -Match '^Hide queue'
+                $state.DownloadTrayToggleButton.ToolTip | Should -Be $state.DownloadTrayToggleLabel.Text
                 $state.Queue[0].Status = 'Downloading'
                 $state.ActiveJobId = 'running'
                 $state.ActiveJobKind = 'Downloads'
@@ -6014,9 +6030,10 @@ Describe 'Workbench Settings and About' {
                 $window.UpdateLayout()
                 $scroll = $state.SettingsPanel.Children[0]
                 $scroll.ScrollableHeight | Should -BeGreaterThan 0
-                $scroll.ScrollToEnd()
-                $window.UpdateLayout()
                 $button = $state.OpenNerdioDefinitionsFolderButton
+                $button.BringIntoView()
+                $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                $window.UpdateLayout()
                 $position = $button.TranslatePoint([System.Windows.Point]::new(0, 0), $scroll)
                 $position.X | Should -BeGreaterOrEqual 0
                 ($position.X + $button.ActualWidth) | Should -BeLessOrEqual $scroll.ActualWidth

@@ -999,6 +999,8 @@
                                                        IsHitTestVisible="False" />
                                             <TextBlock x:Name="DownloadTrayToggleLabel"
                                                        Text="Show queue"
+                                                       MaxWidth="200"
+                                                       TextTrimming="CharacterEllipsis"
                                                        VerticalAlignment="Center" />
                                         </StackPanel>
                                     </ToggleButton>
