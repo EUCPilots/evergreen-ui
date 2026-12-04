@@ -544,6 +544,84 @@ Describe 'Evergreen Workbench WPF shell' {
         }
     }
 
+    It 'applies enabled and disabled theme colors to icon buttons and the queue toggle' -Skip:$isGitHubRunner {
+        InModuleScope EvergreenUI {
+            $source = Get-EwWorkbenchWindow
+            $window = [System.Windows.Window]::new()
+            $window.WindowStartupLocation = 'Manual'
+            $window.Left = -10000
+            $window.Top = -10000
+            $panel = [System.Windows.Controls.StackPanel]::new()
+            $window.Content = $panel
+            try {
+                $names = @(
+                    'EvergreenMenuButton', 'ClearArtifactFiltersButton', 'ShowArtifactColumnsButton',
+                    'ExportArtifactsButton', 'AddToLibraryButton', 'ChangeDownloadPathButton',
+                    'DownloadNowButton', 'ClearQueueButton', 'DownloadTrayActionButton',
+                    'RemoveLibraryAppButton', 'RemoveLibraryVersionsButton', 'LoadPackageDefinitionsButton',
+                    'ReloadInstallDefinitionsButton', 'PublishIntuneUpdateButton'
+                )
+                $buttons = foreach ($name in $names) {
+                    $button = $source.FindName($name)
+                    $button.Parent.Children.Remove($button)
+                    $null = $panel.Children.Add($button)
+                    $button
+                }
+                $toggle = $source.FindName('DownloadTrayToggleButton')
+                $toggle.Parent.Children.Remove($toggle)
+                $null = $panel.Children.Add($toggle)
+                $window.Show()
+
+                foreach ($mode in 'Light', 'Dark') {
+                    $window.ThemeMode = [System.Windows.ThemeMode]::$mode
+                    foreach ($button in $buttons) {
+                        foreach ($enabled in $true, $false) {
+                            $button.IsEnabled = $enabled
+                            $window.UpdateLayout()
+                            $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                            $foreground = if ($enabled) {
+                                $button.Foreground
+                            }
+                            elseif ($button -eq $buttons[0]) {
+                                $window.TryFindResource('TextOnAccentFillColorDisabledBrush')
+                            }
+                            else {
+                                $window.TryFindResource('TextFillColorDisabledBrush')
+                            }
+                            foreach ($text in $button.Content.Children) {
+                                $text.Foreground | Should -Be $foreground -Because "$($button.Name) should use the $mode theme color when enabled is $enabled"
+                            }
+                        }
+                    }
+                    $buttons[0].Style | Should -Be $window.TryFindResource('AccentButtonStyle')
+                    $toggle.IsChecked = $false
+                    $toggle.IsEnabled = $false
+                    $window.UpdateLayout()
+                    $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    $border = $toggle.Template.FindName('ContentBorder', $toggle)
+                    $disabledBackground = $border.Background
+                    $toggle.IsChecked = $true
+                    $window.UpdateLayout()
+                    $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    $border.Background.ToString() | Should -Be $disabledBackground.ToString()
+                    foreach ($text in $toggle.Content.Children) {
+                        $text.Foreground | Should -Be $window.TryFindResource('TextFillColorDisabledBrush')
+                    }
+                    $toggle.IsEnabled = $true
+                    $window.UpdateLayout()
+                    $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    foreach ($text in $toggle.Content.Children) {
+                        $text.Foreground | Should -Be $window.TryFindResource('TextFillColorPrimaryBrush')
+                    }
+                }
+            }
+            finally {
+                $window.Close()
+                $source.Close()
+            }
+        }
+    }
+
     It 'disables menu shadows for high contrast and the system shadow setting' {
         InModuleScope EvergreenUI {
             $xamlPath = Join-Path -Path (Split-Path -Path $script:ewModulePath -Parent) -ChildPath 'Resources\EvergreenWorkbench.xaml'

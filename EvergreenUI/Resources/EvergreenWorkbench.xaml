@@ -59,6 +59,23 @@
             <Setter Property="Height" Value="32" />
             <Setter Property="Padding" Value="12,4" />
         </Style>
+        <Style x:Key="WorkbenchButtonContentStyle" TargetType="{x:Type StackPanel}">
+            <Setter Property="TextElement.Foreground"
+                    Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsEnabled, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" Value="False">
+                    <Setter Property="TextElement.Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="WorkbenchAccentButtonContentStyle" TargetType="{x:Type StackPanel}"
+               BasedOn="{StaticResource WorkbenchButtonContentStyle}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsEnabled, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" Value="False">
+                    <Setter Property="TextElement.Foreground" Value="{DynamicResource TextOnAccentFillColorDisabledBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
         <Style x:Key="CriticalButtonStyle" TargetType="{x:Type Button}"
                BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Height" Value="32" />
@@ -612,7 +629,7 @@
                                 <Button.ContextMenu>
                                     <ContextMenu Placement="Bottom" Style="{StaticResource WorkbenchMenuShadowStyle}" />
                                 </Button.ContextMenu>
-                                <StackPanel Orientation="Horizontal">
+                                <StackPanel Orientation="Horizontal" Style="{StaticResource WorkbenchAccentButtonContentStyle}">
                                     <TextBlock Text="Actions" VerticalAlignment="Center" />
                                     <TextBlock Text="&#xE70D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" />
@@ -725,7 +742,7 @@
                                             ToolTip="Clear all artifact filters and show all columns"
                                             Padding="12,4"
                                             AutomationProperties.Name="Clear filters">
-                                        <StackPanel Orientation="Horizontal">
+                                        <StackPanel Orientation="Horizontal" Style="{StaticResource WorkbenchButtonContentStyle}">
                                             <TextBlock Text="&#xE8E6;"
                                                        FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                        FontSize="16"
@@ -742,7 +759,7 @@
                                         <Button.ContextMenu>
                                             <ContextMenu Placement="Bottom" Style="{StaticResource WorkbenchMenuShadowStyle}" />
                                         </Button.ContextMenu>
-                                        <StackPanel Orientation="Horizontal">
+                                        <StackPanel Orientation="Horizontal" Style="{StaticResource WorkbenchButtonContentStyle}">
                                             <TextBlock Text="Columns" VerticalAlignment="Center" />
                                             <TextBlock Text="&#xE70D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                        FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" />
@@ -765,7 +782,7 @@
                                                 <MenuItem Header="Export to Clipboard" />
                                             </ContextMenu>
                                         </Button.ContextMenu>
-                                        <StackPanel Orientation="Horizontal">
+                                        <StackPanel Orientation="Horizontal" Style="{StaticResource WorkbenchButtonContentStyle}">
                                             <TextBlock Text="Export" VerticalAlignment="Center" />
                                             <TextBlock Text="&#xE70D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                        FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" />
@@ -814,7 +831,7 @@
                                                 IsEnabled="False"
                                                 ToolTipService.ShowOnDisabled="True"
                                                 AutomationProperties.Name="Add application with filters to selected library">
-                                            <StackPanel Orientation="Horizontal">
+                                            <StackPanel Orientation="Horizontal" Style="{StaticResource WorkbenchButtonContentStyle}">
                                                 <TextBlock Text="&#xE710;"
                                                            FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                            FontSize="16"
@@ -835,7 +852,7 @@
                                                 VerticalAlignment="Center"
                                                 ToolTip="Change download destination"
                                                 AutomationProperties.Name="Change destination">
-                                            <StackPanel Orientation="Horizontal">
+                                            <StackPanel Orientation="Horizontal" Style="{StaticResource WorkbenchButtonContentStyle}">
                                                 <TextBlock Text="&#xE8DE;"
                                                            FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                            FontSize="16"
@@ -854,7 +871,7 @@
                                             VerticalAlignment="Center"
                                             IsEnabled="False"
                                             AutomationProperties.Name="Download now">
-                                        <StackPanel Orientation="Horizontal">
+                                        <StackPanel Orientation="Horizontal" Style="{StaticResource WorkbenchButtonContentStyle}">
                                             <TextBlock Text="&#xE896;"
                                                        FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                        FontSize="16"
@@ -894,7 +911,7 @@
                                             IsEnabled="False"
                                             AutomationProperties.Name="Clear queue"
                                             AutomationProperties.HelpText="Remove all items from the download queue">
-                                        <StackPanel Orientation="Horizontal">
+                                        <StackPanel Orientation="Horizontal" Style="{StaticResource WorkbenchButtonContentStyle}">
                                             <TextBlock Text="&#xE8E6;"
                                                        FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                        FontSize="16"
@@ -922,7 +939,7 @@
                                             VerticalAlignment="Center"
                                             IsEnabled="False"
                                             AutomationProperties.Name="Download queue">
-                                        <StackPanel Orientation="Horizontal">
+                                        <StackPanel Orientation="Horizontal" Style="{StaticResource WorkbenchButtonContentStyle}">
                                             <TextBlock x:Name="DownloadTrayActionIcon"
                                                        Text="&#xE8FD;"
                                                        FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
@@ -947,18 +964,32 @@
                                             <Style TargetType="{x:Type ToggleButton}"
                                                    BasedOn="{StaticResource {x:Type ToggleButton}}">
                                                 <Style.Triggers>
-                                                    <Trigger Property="IsChecked" Value="True">
+                                                    <MultiTrigger>
+                                                        <MultiTrigger.Conditions>
+                                                            <Condition Property="IsChecked" Value="True" />
+                                                            <Condition Property="IsEnabled" Value="True" />
+                                                        </MultiTrigger.Conditions>
                                                         <Setter Property="Background"
                                                                 Value="{DynamicResource ControlFillColorDefaultBrush}" />
                                                         <Setter Property="Foreground"
                                                                 Value="{DynamicResource TextFillColorPrimaryBrush}" />
                                                         <Setter Property="BorderBrush"
                                                                 Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
-                                                    </Trigger>
+                                                    </MultiTrigger>
+                                                    <MultiTrigger>
+                                                        <MultiTrigger.Conditions>
+                                                            <Condition Property="IsChecked" Value="True" />
+                                                            <Condition Property="IsEnabled" Value="False" />
+                                                        </MultiTrigger.Conditions>
+                                                        <Setter Property="Background"
+                                                                Value="{DynamicResource ControlFillColorDisabledBrush}" />
+                                                        <Setter Property="BorderBrush"
+                                                                Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+                                                    </MultiTrigger>
                                                 </Style.Triggers>
                                             </Style>
                                         </ToggleButton.Style>
-                                        <StackPanel Orientation="Horizontal">
+                                        <StackPanel Orientation="Horizontal" Style="{StaticResource WorkbenchButtonContentStyle}">
                                             <TextBlock x:Name="DownloadTrayToggleIcon"
                                                        Text="&#xE890;"
                                                        FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
@@ -1149,7 +1180,7 @@
                                 Padding="12,4"
                                 ToolTip="Remove the selected application and its recorded installers from this library."
                                 AutomationProperties.Name="Remove application">
-                            <StackPanel Orientation="Horizontal">
+                            <StackPanel Orientation="Horizontal" Style="{StaticResource WorkbenchButtonContentStyle}">
                                 <TextBlock Text="&#xE74D;"
                                            FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                            FontSize="16"
@@ -1198,7 +1229,7 @@
                             IsEnabled="False"
                             ToolTip="Remove only the selected artifact rows. Use Ctrl or Shift to select multiple rows."
                             AutomationProperties.Name="Remove versions">
-                        <StackPanel Orientation="Horizontal">
+                        <StackPanel Orientation="Horizontal" Style="{StaticResource WorkbenchButtonContentStyle}">
                             <TextBlock Text="&#xE74D;"
                                        FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                        FontSize="16"
@@ -1287,7 +1318,7 @@
                                             Margin="8,0,0,0"
                                             Padding="12,4"
                                             AutomationProperties.Name="Reload definitions">
-                                        <StackPanel Orientation="Horizontal">
+                                        <StackPanel Orientation="Horizontal" Style="{StaticResource WorkbenchButtonContentStyle}">
                                             <TextBlock Text="&#xE72C;"
                                                        FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                        FontSize="16"
@@ -1438,7 +1469,7 @@
                                                 Margin="0,0,8,0"
                                                 Padding="12,4"
                                                 AutomationProperties.Name="Reload definitions">
-                                            <StackPanel Orientation="Horizontal">
+                                            <StackPanel Orientation="Horizontal" Style="{StaticResource WorkbenchButtonContentStyle}">
                                                 <TextBlock Text="&#xE72C;"
                                                            FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                            FontSize="16"
@@ -1691,7 +1722,7 @@
                                 <Button x:Name="PublishIntuneUpdateButton" Margin="0,0,8,0"
                                         Padding="12,4" IsEnabled="False"
                                         AutomationProperties.Name="Import update for existing installations...">
-                                    <StackPanel Orientation="Horizontal">
+                                    <StackPanel Orientation="Horizontal" Style="{StaticResource WorkbenchButtonContentStyle}">
                                         <TextBlock Text="&#xE8B5;"
                                                    FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                    FontSize="16"
