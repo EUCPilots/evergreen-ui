@@ -2009,17 +2009,23 @@
                             </ScrollViewer>
                             </DockPanel>
                         </TabItem>
-                        <TabItem Header="Settings" Tag="&#xE713;">
+                        <TabItem Header="Connect" Tag="&#xE8CE;">
                             <DockPanel>
-                                <TextBlock x:Name="NerdioSettingsConnectionStatusLabel" DockPanel.Dock="Top"
-                                           Text="{Binding ElementName=NerdioConnectionStatusLabel, Path=Text, Mode=OneWay}"
-                                           TextWrapping="Wrap" Margin="0,0,0,8" />
                                 <ScrollViewer x:Name="NerdioSetupScrollViewer" VerticalScrollBarVisibility="Auto"
                                               HorizontalScrollBarVisibility="Disabled">
                                     <StackPanel>
                                         <Label Content="Tenant ID (Azure and Nerdio API)" Target="{Binding ElementName=NerdioTenantIdBox}" Padding="0" />
                                         <TextBox x:Name="NerdioTenantIdBox" AutomationProperties.Name="Azure and Nerdio tenant ID" Margin="0,4,0,8" />
-                                        <Expander Header="Nerdio Manager API setup" IsExpanded="True" Margin="0,0,0,8">
+                                        <Expander IsExpanded="True" Margin="0,0,0,8">
+                                            <Expander.Header>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Ellipse x:Name="NerdioApiConnectionIndicator" Width="10" Height="10"
+                                                             Fill="#FFCF222E" VerticalAlignment="Center" Margin="0,0,8,0"
+                                                             ToolTip="Not connected"
+                                                             AutomationProperties.Name="Nerdio Manager API: Not connected" />
+                                                    <TextBlock Text="Nerdio Manager API setup" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Expander.Header>
                                             <StackPanel Margin="0,8">
                                                 <Label Content="Nerdio HTTPS host" Target="{Binding ElementName=NmeHostBox}" Padding="0" />
                                                 <TextBox x:Name="NmeHostBox" AutomationProperties.Name="Nerdio host" Margin="0,4,0,8" />
@@ -2034,14 +2040,22 @@
                                                 <Button x:Name="ConnectNerdioButton" Content="Connect Nerdio Manager API" HorizontalAlignment="Left" Padding="12,4" />
                                             </StackPanel>
                                         </Expander>
-                                        <Expander Header="Azure storage setup" IsExpanded="False" Margin="0,0,0,8">
+                                        <Expander IsExpanded="False" Margin="0,0,0,8">
+                                            <Expander.Header>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Ellipse x:Name="NerdioAzureConnectionIndicator" Width="10" Height="10"
+                                                             Fill="#FFCF222E" VerticalAlignment="Center" Margin="0,0,8,0"
+                                                             ToolTip="Not connected"
+                                                             AutomationProperties.Name="Azure storage: Not connected" />
+                                                    <TextBlock Text="Azure storage setup" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Expander.Header>
                                             <StackPanel Margin="0,8">
                                                 <Label Content="Azure subscription ID" Target="{Binding ElementName=NmeSubscriptionIdBox}" Padding="0" />
                                                 <TextBox x:Name="NmeSubscriptionIdBox" AutomationProperties.Name="Nerdio Azure subscription ID" Margin="0,4,0,8" />
                                                 <WrapPanel Margin="0,0,0,8">
                                                     <CheckBox x:Name="UseNerdioDeviceCodeToggle" Content="Device authentication" VerticalAlignment="Center" />
                                                     <Button x:Name="ConnectNerdioAzureButton" Content="Connect Azure" Margin="12,0,0,0" Padding="12,4" />
-                                                    <Button x:Name="DisconnectNerdioButton" Content="Disconnect Azure and Nerdio" Margin="8,0,0,0" Padding="12,4" />
                                                 </WrapPanel>
                                                 <Label Content="Resource group" Target="{Binding ElementName=NmeResourceGroupCombo}" Padding="0" />
                                                 <ComboBox x:Name="NmeResourceGroupCombo" AutomationProperties.Name="Nerdio resource group" Margin="0,4,0,8" />
@@ -2051,7 +2065,10 @@
                                                 <ComboBox x:Name="NmeContainerCombo" AutomationProperties.Name="Nerdio blob container" Margin="0,4,0,8" />
                                             </StackPanel>
                                         </Expander>
-                                        <Button x:Name="SaveNerdioSetupButton" Content="Save setup" HorizontalAlignment="Left" Padding="12,4" Margin="0,8,0,8" />
+                                        <WrapPanel Margin="0,8,0,8">
+                                            <Button x:Name="SaveNerdioSetupButton" Content="Save setup" Padding="12,4" Margin="0,0,8,0" />
+                                            <Button x:Name="DisconnectNerdioButton" Content="Disconnect Azure and Nerdio" Padding="12,4" />
+                                        </WrapPanel>
                                     </StackPanel>
                                 </ScrollViewer>
                             </DockPanel>

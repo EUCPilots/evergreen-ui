@@ -17,6 +17,7 @@ function Initialize-EwWorkbenchNerdioView {
     $State.NerdioRecoveryError = ''
     $State.NerdioSelectedPrunePlans = @()
     $State.NerdioPruneSelectionId = ''
+    Sync-EwWorkbenchNerdioConnectionIndicator -State $State
     $State.NerdioSettingControls = @{
         NerdioTenantId = $State.NerdioTenantIdBox
         NmeSubscriptionId = $State.NmeSubscriptionIdBox

@@ -174,6 +174,7 @@ function Get-EwWorkbenchState {
             'ConnectNerdioAzureButton', 'DisconnectNerdioButton', 'NmeResourceGroupCombo',
             'NmeStorageAccountCombo', 'NmeContainerCombo', 'NmeHostBox', 'NmeClientIdBox',
             'NmeApiScopeBox', 'NmeOAuthTokenUrlBox', 'NmeClientSecretBox', 'ConnectNerdioButton',
+            'NerdioApiConnectionIndicator', 'NerdioAzureConnectionIndicator',
             'NerdioDefinitionsPathBox', 'BrowseNerdioDefinitionsButton',
             'SaveNerdioSetupButton',
             'CompareNerdioButton', 'NerdioConnectionStatusLabel', 'NerdioComparisonListView',
