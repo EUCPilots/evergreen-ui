@@ -10,6 +10,8 @@
 
 - Apply theme-aware colors to disabled button content in light and dark themes.
 - Standardize ComboBox dropdown shadows while respecting system shadow and high-contrast settings.
+- Keep the download queue control compact while exposing its full summary in a tooltip.
+- Adapt Packages toolbars to narrow layouts with horizontal scrolling when needed, and hide Microsoft 365 summary panes when space is limited, restoring them as the window resizes.
 
 ### Package imports
 
