@@ -29,6 +29,13 @@ function New-EwWorkbenchLibraryRegistrationDialog {
     $dialog.FindName('RegistrationLibraryText').Text = "Library: $($Plan.Path)"
     $dialog.FindName('RequestedRegistrationFilterText').Text = $Plan.Filter
     $existing = $dialog.FindName('ExistingRegistrationCombo')
+    $existing.Add_DropDownOpened({
+        param($eventSource)
+        & $module {
+            param($ComboBox)
+            Invoke-EwWorkbenchComboBoxDropDownShadow -ComboBox $ComboBox
+        } $eventSource
+    }.GetNewClosure())
     $existingFilter = $dialog.FindName('ExistingRegistrationFilterText')
     $replaceButton = $dialog.FindName('ReplaceLibraryRegistrationButton')
     $addButton = $dialog.FindName('AddNamedLibraryRegistrationButton')

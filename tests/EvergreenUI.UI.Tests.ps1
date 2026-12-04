@@ -595,6 +595,120 @@ Describe 'Evergreen Workbench WPF shell' {
         }
     }
 
+    It 'matches Intune and Microsoft 365 dropdown shadows to the Apps Columns menu' -Skip:($env:GITHUB_ACTIONS -eq 'true') {
+        InModuleScope EvergreenUI {
+            $window = Get-EwWorkbenchWindow
+            $columnsMenu = $null
+            $registrationDialog = $null
+            try {
+                $window.WindowStartupLocation = 'Manual'
+                $window.Left = -10000
+                $window.Top = -10000
+                $window.Show()
+                $state = Get-EwWorkbenchState -Window $window -Settings (Get-EwSetting)
+                $columnsMenu = $state.ShowArtifactColumnsButton.ContextMenu
+                $columnsMenu.PlacementTarget = $state.ShowArtifactColumnsButton
+                $columnsMenu.IsOpen = $true
+                $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                $columnsMenu.UpdateLayout()
+
+                $module = Get-Module -Name EvergreenUI
+                $assertPopupShadow = {
+                    param($comboBox, [bool]$Open = $true)
+                    try {
+                        if ($Open) {
+                            $comboBox.IsDropDownOpen = $true
+                        }
+                        else {
+                            & $module {
+                                param($Control)
+                                Invoke-EwWorkbenchComboBoxDropDownShadow -ComboBox $Control
+                            } $comboBox
+                        }
+                        $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                        $popup = $comboBox.Template.FindName('PART_Popup', $comboBox)
+                        $popup | Should -BeOfType ([System.Windows.Controls.Primitives.Popup])
+                        if ($Open) { $popup.IsOpen | Should -BeTrue }
+                        $popup.Child.UpdateLayout()
+                        $popup.Child.MinWidth | Should -Be $comboBox.ActualWidth
+
+                        if (-not [System.Windows.SystemParameters]::HighContrast -and
+                            [System.Windows.SystemParameters]::DropShadow) {
+                            $popup.Child.Effect | Should -BeOfType ([System.Windows.Media.Effects.DropShadowEffect])
+                            $popup.Child.Effect.BlurRadius | Should -Be $columnsMenu.Effect.BlurRadius
+                            $popup.Child.Effect.Direction | Should -Be $columnsMenu.Effect.Direction
+                            $popup.Child.Effect.Opacity | Should -Be $columnsMenu.Effect.Opacity
+                            $popup.Child.Effect.ShadowDepth | Should -Be $columnsMenu.Effect.ShadowDepth
+                            $popup.Child.Margin | Should -Be $columnsMenu.Margin
+                        }
+                        else {
+                            $popup.Child.Effect | Should -BeNullOrEmpty
+                            $popup.Child.Margin | Should -Be ([System.Windows.Thickness]::new(0))
+                        }
+                    }
+                    finally {
+                        $comboBox.IsDropDownOpen = $false
+                    }
+                }.GetNewClosure()
+
+                $state.IntunePanel.Visibility = 'Visible'
+                $state.NerdioPanel.Visibility = 'Visible'
+                $selectors = @(
+                    @{ ComboBox = $state.IntuneInventoryViewCombo; TabControl = $window.FindName('IntuneTabControl'); TabIndex = 0 }
+                    @{ ComboBox = $state.M365Views.Intune.ConfigurationCombo; TabControl = $window.FindName('IntuneTabControl'); TabIndex = 1 }
+                    @{ ComboBox = $state.M365Views.Nerdio.ConfigurationCombo; TabControl = $window.FindName('NerdioTabControl'); TabIndex = 1 }
+                    @{ ComboBox = $state.LibraryPathBox; Panel = $state.LibraryPanel }
+                    @{ ComboBox = $state.ThemeCombo; Panel = $state.SettingsPanel }
+                    @{ ComboBox = $state.NmeResourceGroupCombo; TabControl = $window.FindName('NerdioTabControl'); TabIndex = 2; Panel = $state.NerdioPanel; ExpandParent = $true }
+                    @{ ComboBox = $state.NmeStorageAccountCombo; TabControl = $window.FindName('NerdioTabControl'); TabIndex = 2; Panel = $state.NerdioPanel; ExpandParent = $true }
+                    @{ ComboBox = $state.NmeContainerCombo; TabControl = $window.FindName('NerdioTabControl'); TabIndex = 2; Panel = $state.NerdioPanel; ExpandParent = $true }
+                )
+
+                foreach ($selector in $selectors) {
+                    if ($selector.ContainsKey('Panel')) { $selector.Panel.Visibility = 'Visible' }
+                    if ($selector.ContainsKey('TabControl')) {
+                        $selector.TabControl.SelectedIndex = $selector.TabIndex
+                    }
+                    $comboBox = $selector.ComboBox
+                    if ($selector.ContainsKey('ExpandParent')) {
+                        $ancestor = $comboBox
+                        while ($ancestor -isnot [System.Windows.Controls.Expander]) {
+                            $ancestor = [System.Windows.LogicalTreeHelper]::GetParent($ancestor)
+                        }
+                        $ancestor.IsExpanded = $true
+                    }
+                    if ($null -eq $comboBox.ItemsSource -and $comboBox.Items.Count -eq 0) {
+                        $comboBox.ItemsSource = [object[]]@([PSCustomObject]@{
+                            FileName = 'example.xml'; Name = 'Example'; Id = 'example'
+                        })
+                    }
+                    $window.Dispatcher.Invoke([action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+                    $window.UpdateLayout()
+                    & $assertPopupShadow $comboBox
+                }
+
+                $registrationDialog = New-EwWorkbenchLibraryRegistrationDialog -Owner $window -Plan ([PSCustomObject]@{
+                    EvergreenApp = 'Example'
+                    Path = 'C:\Library'
+                    Filter = 'Name -eq "Example"'
+                    OccupiedNames = @('Example')
+                    SuggestedName = 'Example New'
+                    Registrations = @([PSCustomObject]@{ Name = 'Example'; Filter = 'Name -eq "Example"' })
+                })
+                $registrationDialog.Show()
+                $registrationDialog.Activate()
+                $registrationDialog.UpdateLayout()
+                & $assertPopupShadow $registrationDialog.FindName('ExistingRegistrationCombo') $false
+                $registrationDialog.Close()
+            }
+            finally {
+                if ($null -ne $registrationDialog) { $registrationDialog.Close() }
+                if ($null -ne $columnsMenu) { $columnsMenu.IsOpen = $false }
+                $window.Close()
+            }
+        }
+    }
+
     It 'loads the Workbench window icon independently of the current directory' {
         InModuleScope EvergreenUI -Parameters @{ TestRoot = $TestDrive } {
             $originalLocation = Get-Location

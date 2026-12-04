@@ -5,6 +5,12 @@ function Initialize-EwWorkbenchLibraryView {
     [CmdletBinding()]
     param([Parameter(Mandatory)][Collections.IDictionary]$State)
 
+    $State.LibraryPathBox.Add_DropDownOpened({
+        param($eventSource)
+        & $State.ModuleInvoker -Name 'Invoke-EwWorkbenchComboBoxDropDownShadow' -Parameters @{
+            ComboBox = $eventSource
+        }
+    }.GetNewClosure())
     $State.AddToLibraryButton.Add_Click({
         & $State.ModuleInvoker -Name 'Invoke-EwWorkbenchLibraryRegistration' -Parameters @{ State = $State }
     }.GetNewClosure())

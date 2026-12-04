@@ -29,6 +29,14 @@ function Initialize-EwWorkbenchNerdioView {
         NmeStorageAccount = $State.NmeStorageAccountCombo
         NmeContainer = $State.NmeContainerCombo
     }
+    foreach ($name in 'NmeResourceGroup', 'NmeStorageAccount', 'NmeContainer') {
+        $State.NerdioSettingControls[$name].Add_DropDownOpened({
+            param($eventSource)
+            & $State.ModuleInvoker -Name 'Invoke-EwWorkbenchComboBoxDropDownShadow' -Parameters @{
+                ComboBox = $eventSource
+            }
+        }.GetNewClosure())
+    }
     foreach ($name in $State.NerdioSettingControls.Keys) {
         $control = $State.NerdioSettingControls[$name]
         if ($control -is [System.Windows.Controls.TextBox]) {

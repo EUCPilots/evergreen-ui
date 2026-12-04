@@ -917,8 +917,8 @@
                                             Height="Auto"
                                             MinHeight="32"
                                             MinWidth="90"
-                                            Padding="8,4"
-                                            Margin="4,0,0,0"
+                                            Padding="12,4"
+                                            Margin="8,0,0,0"
                                             VerticalAlignment="Center"
                                             IsEnabled="False"
                                             AutomationProperties.Name="Download queue">
@@ -939,7 +939,7 @@
                                                   Height="Auto"
                                                   MinHeight="32"
                                                   Margin="8,0,0,0"
-                                                  Padding="8,4"
+                                                  Padding="12,4"
                                                   VerticalAlignment="Center"
                                                   IsEnabled="False"
                                                   AutomationProperties.Name="Show or hide the download queue">
